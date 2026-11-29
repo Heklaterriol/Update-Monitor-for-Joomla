@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS `#__updatemonitor_updates` (
   `notified_severity` varchar(10) NOT NULL DEFAULT '',
   `notify_count` int unsigned NOT NULL DEFAULT 0,
   `last_reminder_at` datetime NULL,
+  `ignore_until` datetime NULL,
+  `ignore_note` varchar(255) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),
   UNIQUE KEY `idx_uid` (`uid`),
   KEY `idx_status` (`status`)

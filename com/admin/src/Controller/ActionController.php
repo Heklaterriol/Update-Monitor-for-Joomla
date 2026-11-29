@@ -30,29 +30,49 @@ class ActionController extends BaseController
 
     public function ignore(): void
     {
-        $this->toggle(1);
+        $this->guard();
+
+        $id    = $this->input->getInt('id');
+        $note  = mb_substr(trim(strip_tags((string) $this->input->getString('note', ''))), 0, 255);
+        $until = trim((string) $this->input->getString('until', ''));
+        $sql   = null;
+        $form  = Route::_('index.php?option=com_updatemonitor&view=monitor&layout=ignore&id=' . $id, false);
+
+        if ($until !== '') {
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $until) || strtotime($until) === false) {
+                $this->setRedirect($form, Text::_('COM_UPDATEMONITOR_MSG_IGNORE_BADDATE'), 'error');
+
+                return;
+            }
+
+            $sql = Factory::getDate($until . ' 23:59:59', (string) $this->app->get('offset', 'UTC'))->toSql();
+
+            if (strtotime($sql . ' UTC') <= time()) {
+                $this->setRedirect($form, Text::_('COM_UPDATEMONITOR_MSG_IGNORE_PAST'), 'error');
+
+                return;
+            }
+        }
+
+        $monitor = Monitor::create();
+        $monitor->store()->update('#__updatemonitor_updates', [
+            'id' => $id, 'ignored' => 1, 'ignore_note' => $note, 'ignore_until' => $sql,
+        ], true);
+        $monitor->store()->log('ignore', 'Update ignored (ID ' . $id . ')' . ($sql ? ' until ' . $until : '') . ($note !== '' ? ': ' . $note : ''));
+
+        $this->back($this->input->getCmd('return', 'updates'), Text::_('COM_UPDATEMONITOR_MSG_IGNORED'));
     }
 
     public function unignore(): void
     {
-        $this->toggle(0);
-    }
-
-    private function toggle(int $value): void
-    {
         $this->guard();
 
-        $db = Factory::getContainer()->get(DatabaseInterface::class);
-        $id = $this->input->getInt('id');
-        $q  = $db->getQuery(true)->update($db->quoteName('#__updatemonitor_updates'))
-            ->set($db->quoteName('ignored') . ' = :v')->where($db->quoteName('id') . ' = :id')
-            ->bind(':v', $value, ParameterType::INTEGER)
-            ->bind(':id', $id, ParameterType::INTEGER);
-        $db->setQuery($q)->execute();
+        $id      = $this->input->getInt('id');
+        $monitor = Monitor::create();
+        $monitor->store()->update('#__updatemonitor_updates', ['id' => $id, 'ignored' => 0, 'ignore_note' => '', 'ignore_until' => null], true);
+        $monitor->store()->log('ignore', 'Update un-ignored (ID ' . $id . ')');
 
-        Monitor::create()->store()->log('ignore', ($value ? 'Update ignored' : 'Update un-ignored') . ' (ID ' . $id . ')');
-
-        $this->back($this->input->getCmd('return', 'updates'), Text::_($value ? 'COM_UPDATEMONITOR_MSG_IGNORED' : 'COM_UPDATEMONITOR_MSG_UNIGNORED'));
+        $this->back($this->input->getCmd('return', 'updates'), Text::_('COM_UPDATEMONITOR_MSG_UNIGNORED'));
     }
 
     public function clearlog(): void

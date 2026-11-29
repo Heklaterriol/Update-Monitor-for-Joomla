@@ -23,22 +23,28 @@ final class Notifier
     // ---------------------------------------------------------------- recipients
 
     /** @return array<string,string> email => name */
-    public function recipients(): array
+    /** Active Super Users who receive system emails. @return array<string,string> email => name */
+    private function superUsers(): array
     {
         $out = [];
+        $db  = $this->store->db;
+        $q   = $db->getQuery(true)->select($db->quoteName(['id', 'email', 'name']))->from($db->quoteName('#__users'))
+            ->where($db->quoteName('block') . ' = 0')->where($db->quoteName('sendEmail') . ' = 1');
+        $factory = Factory::getContainer()->get(UserFactoryInterface::class);
 
-        if ($this->params->get('include_super_users', 1)) {
-            $db = $this->store->db;
-            $q  = $db->getQuery(true)->select($db->quoteName(['id', 'email', 'name']))->from($db->quoteName('#__users'))
-                ->where($db->quoteName('block') . ' = 0')->where($db->quoteName('sendEmail') . ' = 1');
-            $factory = Factory::getContainer()->get(UserFactoryInterface::class);
-
-            foreach ($db->setQuery($q)->loadObjectList() as $row) {
-                if ($factory->loadUserById((int) $row->id)->authorise('core.admin')) {
-                    $out[strtolower($row->email)] = $row->name;
-                }
+        foreach ($db->setQuery($q)->loadObjectList() as $row) {
+            if ($factory->loadUserById((int) $row->id)->authorise('core.admin')) {
+                $out[strtolower($row->email)] = $row->name;
             }
         }
+
+        return $out;
+    }
+
+    /** Default recipients. @return array<string,string> email => name */
+    public function recipients(): array
+    {
+        $out = $this->params->get('include_super_users', 1) ? $this->superUsers() : [];
 
         foreach (preg_split('/[\s,;]+/', (string) $this->params->get('extra_recipients', ''), -1, PREG_SPLIT_NO_EMPTY) as $mail) {
             if (filter_var($mail, FILTER_VALIDATE_EMAIL)) {
@@ -47,6 +53,85 @@ final class Notifier
         }
 
         return $out;
+    }
+
+    /**
+     * Recipients for one kind of mail (core, extensions, findings, reports).
+     * Empty option = default recipients; otherwise the listed addresses replace them ("@superusers" adds the Super Users).
+     *
+     * @return array<string,string>
+     */
+    public function recipientsFor(string $kind): array
+    {
+        $option = ['core' => 'rcpt_core', 'extensions' => 'rcpt_extensions', 'findings' => 'rcpt_findings', 'reports' => 'rcpt_reports'][$kind] ?? '';
+        $raw    = $option !== '' ? trim((string) $this->params->get($option, '')) : '';
+
+        if ($raw === '') {
+            return $this->recipients();
+        }
+
+        $out = [];
+
+        foreach (preg_split('/[\s,;]+/', $raw, -1, PREG_SPLIT_NO_EMPTY) as $token) {
+            if (strtolower($token) === '@superusers') {
+                $out += $this->superUsers();
+            } elseif (filter_var($token, FILTER_VALIDATE_EMAIL)) {
+                $out[strtolower($token)] = '';
+            }
+        }
+
+        return $out;
+    }
+
+    /** Severity threshold: all, security (any level), low, medium, high, critical. "unknown" counts as medium. */
+    private function passes(string $severity, string $min): bool
+    {
+        if ($min === '' || $min === 'all') {
+            return true;
+        }
+
+        if ($min === 'security') {
+            return $severity !== '';
+        }
+
+        $effective = $severity === 'unknown' ? 'medium' : $severity;
+
+        return Severity::rank($effective) >= Severity::rank($min);
+    }
+
+    /**
+     * Splits updates into mail groups: one combined mail if core and extensions have the same recipients,
+     * otherwise one mail for Joomla Core and one for extensions.
+     *
+     * @return array<int,array{recipients:array<string,string>,items:array,open:array}>
+     */
+    private function groups(array $items, array $open): array
+    {
+        $isCore = static fn (array $i): bool => $i['row']->type_label === 'Joomla Core';
+        $core   = $this->recipientsFor('core');
+        $ext    = $this->recipientsFor('extensions');
+        $ka     = array_keys($core);
+        $kb     = array_keys($ext);
+        sort($ka);
+        sort($kb);
+
+        if ($ka === $kb) {
+            return $items ? [['recipients' => $ext, 'items' => $items, 'open' => $open]] : [];
+        }
+
+        $groups    = [];
+        $coreItems = array_values(array_filter($items, $isCore));
+        $extItems  = array_values(array_filter($items, static fn (array $i): bool => !$isCore($i)));
+
+        if ($coreItems) {
+            $groups[] = ['recipients' => $core, 'items' => $coreItems, 'open' => array_values(array_filter($open, $isCore))];
+        }
+
+        if ($extItems) {
+            $groups[] = ['recipients' => $ext, 'items' => $extItems, 'open' => array_values(array_filter($open, static fn (array $i): bool => !$isCore($i)))];
+        }
+
+        return $groups;
     }
 
     private function adminBase(): string
@@ -294,9 +379,14 @@ final class Notifier
 
     public function notifyChanges(): int
     {
+        $min   = (string) $this->params->get('mail_min_severity', 'all');
         $items = [];
 
         foreach ($this->pending() as $r) {
+            if (!$this->passes((string) $r->severity, $min)) {
+                continue;
+            }
+
             if ($r->notified_at === null && $this->params->get('notify_new', 1)) {
                 $items[] = ['row' => $r, 'note' => Text::_('COM_UPDATEMONITOR_MAIL_NOTE_NEW'), 'prev' => null];
             } elseif ($r->notified_at !== null && $this->params->get('notify_increase', 1)
@@ -318,50 +408,61 @@ final class Notifier
             }
         }
 
-        $recipients = $this->recipients();
-        $channels   = $this->channels();
+        $channels = $this->channels();
+        $groups   = $this->groups($items, $open);
+        $anyone   = false;
 
-        if (!$recipients && !$channels->active('updates')) {
+        foreach ($groups as $g) {
+            $anyone = $anyone || $g['recipients'] !== [];
+        }
+
+        if (!$anyone && !$channels->active('updates')) {
             $this->store->log('notification', 'No recipients configured / no Super User with "Receive System Emails".', 'warning');
 
             return 0;
         }
 
-        // Claim first (protects against duplicate mails), revert if nothing could be sent
-        $db   = $this->store->db;
+        // Claim first (protects against duplicate mails), revert per group if nothing could be delivered
         $now  = Store::now();
         $orig = [];
 
         foreach ($items as $it) {
             $r = $it['row'];
-            $orig[$r->id] = (object) ['id' => $r->id, 'notified_at' => $r->notified_at, 'notified_severity' => $r->notified_severity, 'notify_count' => $r->notify_count];
+            $orig[$r->id] = ['id' => $r->id, 'notified_at' => $r->notified_at, 'notified_severity' => $r->notified_severity, 'notify_count' => $r->notify_count];
             $this->store->update('#__updatemonitor_updates', [
                 'id' => $r->id, 'notified_at' => $now, 'notified_severity' => $r->severity, 'notify_count' => (int) $r->notify_count + 1, 'last_reminder_at' => null,
             ], true);
         }
 
-        $subject = $this->subjectPrefix($items) . Text::sprintf('COM_UPDATEMONITOR_MAIL_SUBJECT_NEW', $this->site(), \count($items));
-        $body    = $this->wrap(
-            '<p>' . $this->e(Text::sprintf('COM_UPDATEMONITOR_MAIL_INTRO_NEW', $this->site(), \count($items))) . ' '
-            . $this->e(Text::sprintf('COM_UPDATEMONITOR_MAIL_TOTAL_OPEN', \count($items) + \count($open))) . '</p>'
-            . $this->sections($items, $open)
-        );
-        $sent    = $this->send($recipients, $subject, $body)
-            + $channels->send('updates', $this->updatesMessage(
-                $this->chatTitle(Text::sprintf('COM_UPDATEMONITOR_MAIL_SUBJECT_NEW', $this->site(), \count($items)), $this->maxSeverity($items)),
-                array_merge($items, $open),
-                [Text::sprintf('COM_UPDATEMONITOR_MAIL_TOTAL_OPEN', \count($items) + \count($open))]
-            ));
+        // channels get one message with everything
+        $chanSent = $channels->send('updates', $this->updatesMessage(
+            $this->chatTitle(Text::sprintf('COM_UPDATEMONITOR_MAIL_SUBJECT_NEW', $this->site(), \count($items)), $this->maxSeverity($items)),
+            array_merge($items, $open),
+            [Text::sprintf('COM_UPDATEMONITOR_MAIL_TOTAL_OPEN', \count($items) + \count($open))]
+        ));
 
-        if ($sent === 0) {
-            foreach ($orig as $o) {
-                $this->store->update('#__updatemonitor_updates', (array) $o, true);
+        $total = $chanSent;
+
+        foreach ($groups as $g) {
+            $subject  = $this->subjectPrefix($g['items']) . Text::sprintf('COM_UPDATEMONITOR_MAIL_SUBJECT_NEW', $this->site(), \count($g['items']));
+            $body     = $this->wrap(
+                '<p>' . $this->e(Text::sprintf('COM_UPDATEMONITOR_MAIL_INTRO_NEW', $this->site(), \count($g['items']))) . ' '
+                . $this->e(Text::sprintf('COM_UPDATEMONITOR_MAIL_TOTAL_OPEN', \count($g['items']) + \count($g['open']))) . '</p>'
+                . $this->sections($g['items'], $g['open'])
+            );
+            $mailSent = $this->send($g['recipients'], $subject, $body);
+            $total   += $mailSent;
+
+            if ($mailSent + $chanSent === 0) {
+                foreach ($g['items'] as $it) {
+                    $this->store->update('#__updatemonitor_updates', $orig[$it['row']->id], true);
+                }
             }
+
+            $this->store->log('notification', sprintf('Notification for %d update(s): mail to %d of %d recipient(s), %d channel(s).', \count($g['items']), $mailSent, \count($g['recipients']), $chanSent), ($mailSent + $chanSent) ? 'info' : 'error');
         }
 
-        $this->store->log('notification', sprintf('Notification for %d update(s) sent to %d of %d recipient(s).', \count($items), $sent, \count($recipients)), $sent ? 'info' : 'error');
-
-        return $sent;
+        return $total;
     }
 
     /** Mail about NEW vulnerable-extension and end-of-life findings (once per finding). */
@@ -371,7 +472,8 @@ final class Notifier
             return 0;
         }
 
-        $current     = array_values(array_filter($findings, static fn ($f) => \in_array($f['kind'], ['vel', 'eol'], true)));
+        $minFindings = (string) $this->params->get('min_severity_findings', 'all');
+        $current     = array_values(array_filter($findings, fn ($f) => \in_array($f['kind'], ['vel', 'eol'], true) && $this->passes((string) $f['severity'], $minFindings)));
         $currentKeys = array_map(static fn ($f) => $f['key'], $current);
         $known       = json_decode($this->store->getState('findings_notified', '[]'), true) ?: [];
         $keep        = array_values(array_intersect($known, $currentKeys));
@@ -385,7 +487,7 @@ final class Notifier
             return 0;
         }
 
-        $recipients = $this->recipients();
+        $recipients = $this->recipientsFor('findings');
         $channels   = $this->channels();
 
         if (!$recipients && !$channels->active('findings')) {
@@ -450,43 +552,66 @@ final class Notifier
             return 0;
         }
 
+        $min       = (string) $this->params->get('mail_min_severity', 'all');
         $threshold = time() - $days * 86400;
-        $items     = [];
+        $dueIds    = [];
 
         foreach ($this->pending() as $r) {
             $last = $r->last_reminder_at ?: $r->notified_at;
 
-            if ($last !== null && strtotime($last . ' UTC') <= $threshold) {
-                $items[] = ['row' => $r, 'note' => ''];
+            if ($last !== null && $this->passes((string) $r->severity, $min) && strtotime($last . ' UTC') <= $threshold) {
+                $dueIds[] = $r->id;
             }
         }
 
-        $recipients = $this->recipients();
-        $channels   = $this->channels();
-
-        if (!$items || (!$recipients && !$channels->active('reminders'))) {
+        if (!$dueIds) {
             return 0;
         }
 
-        $db  = $this->store->db;
-        $now = Store::now();
+        // The mail lists every open update; the threshold only decides whether a reminder is due.
+        $all    = array_map(fn ($r) => ['row' => $r, 'note' => $this->openNote($r)], $this->pending());
+        $groups = array_values(array_filter($this->groups($all, []), static function (array $g) use ($dueIds): bool {
+            foreach ($g['items'] as $i) {
+                if (\in_array($i['row']->id, $dueIds, true)) {
+                    return true;
+                }
+            }
 
-        foreach ($items as $it) {
-            $this->store->update('#__updatemonitor_updates', ['id' => $it['row']->id, 'last_reminder_at' => $now]);
+            return false;
+        }));
+
+        $channels = $this->channels();
+        $anyone   = false;
+
+        foreach ($groups as $g) {
+            $anyone = $anyone || $g['recipients'] !== [];
         }
 
-        $all = array_map(fn ($r) => ['row' => $r, 'note' => $this->openNote($r)], $this->pending());
+        if (!$groups || (!$anyone && !$channels->active('reminders'))) {
+            return 0;
+        }
 
-        $subject = $this->subjectPrefix($all) . Text::sprintf('COM_UPDATEMONITOR_MAIL_SUBJECT_REMINDER', $this->site(), \count($all));
-        $body    = $this->wrap('<p>' . $this->e(Text::sprintf('COM_UPDATEMONITOR_MAIL_INTRO_REMINDER', $this->site(), \count($all))) . '</p>' . $this->sections([], $all));
-        $sent    = $this->send($recipients, $subject, $body)
-            + $channels->send('reminders', $this->updatesMessage(
-                $this->chatTitle(Text::sprintf('COM_UPDATEMONITOR_MAIL_SUBJECT_REMINDER', $this->site(), \count($all)), $this->maxSeverity($all)),
-                $all
-            ));
-        $this->store->log('reminder', sprintf('Reminder for %d pending update(s) sent to %d recipient(s).', \count($items), $sent), $sent ? 'info' : 'error');
+        $now = Store::now();
 
-        return $sent;
+        foreach ($dueIds as $id) {
+            $this->store->update('#__updatemonitor_updates', ['id' => $id, 'last_reminder_at' => $now]);
+        }
+
+        $chanSent = $channels->send('reminders', $this->updatesMessage(
+            $this->chatTitle(Text::sprintf('COM_UPDATEMONITOR_MAIL_SUBJECT_REMINDER', $this->site(), \count($all)), $this->maxSeverity($all)),
+            $all
+        ));
+        $total = $chanSent;
+
+        foreach ($groups as $g) {
+            $subject = $this->subjectPrefix($g['items']) . Text::sprintf('COM_UPDATEMONITOR_MAIL_SUBJECT_REMINDER', $this->site(), \count($g['items']));
+            $body    = $this->wrap('<p>' . $this->e(Text::sprintf('COM_UPDATEMONITOR_MAIL_INTRO_REMINDER', $this->site(), \count($g['items']))) . '</p>' . $this->sections([], $g['items']));
+            $sent    = $this->send($g['recipients'], $subject, $body);
+            $total  += $sent;
+            $this->store->log('reminder', sprintf('Reminder for %d pending update(s): mail to %d of %d recipient(s), %d channel(s).', \count($g['items']), $sent, \count($g['recipients']), $chanSent), ($sent + $chanSent) ? 'info' : 'error');
+        }
+
+        return $total;
     }
 
     // ---------------------------------------------------------------- reports
@@ -517,7 +642,7 @@ final class Notifier
 
     public function sendReport(string $period): int
     {
-        $recipients = $this->recipients();
+        $recipients = $this->recipientsFor('reports');
         $channels   = $this->channels();
 
         if (!$recipients && !$channels->active('reports')) {

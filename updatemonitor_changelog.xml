@@ -3,6 +3,25 @@
     <changelog>
         <element>pkg_updatemonitor</element>
         <type>package</type>
+        <version>1.5.0</version>
+        <security/>
+        <fix/>
+        <language/>
+        <addition>
+            <item>Ignore updates with a note and an optional expiry date; expired ignores make the update open again.</item>
+            <item>Severity thresholds for notifications and reminders, and a separate threshold for security findings.</item>
+            <item>Recipients per kind of mail: Joomla Core, extensions, security findings and reports (with @superusers).</item>
+        </addition>
+        <change>
+            <item>Core and extension updates are sent as separate mails if their recipients differ.</item>
+            <item>Two columns (ignore_until, ignore_note) are added to existing installations automatically.</item>
+        </change>
+        <remove/>
+        <note/>
+    </changelog>
+    <changelog>
+        <element>pkg_updatemonitor</element>
+        <type>package</type>
         <version>1.4.0</version>
         <security/>
         <fix/>

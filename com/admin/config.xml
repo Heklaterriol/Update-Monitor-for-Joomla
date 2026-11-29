@@ -56,6 +56,28 @@
             <option value="0">JNO</option><option value="1">JYES</option>
         </field>
     </fieldset>
+    <fieldset name="rules" label="COM_UPDATEMONITOR_CFG_RULES" description="COM_UPDATEMONITOR_CFG_RULES_DESC">
+        <field name="mail_min_severity" type="list" default="all" label="COM_UPDATEMONITOR_CFG_MIN_SEV" description="COM_UPDATEMONITOR_CFG_MIN_SEV_DESC">
+            <option value="all">COM_UPDATEMONITOR_CFG_SEV_ALL</option>
+            <option value="security">COM_UPDATEMONITOR_CFG_SEV_SECURITY</option>
+            <option value="low">COM_UPDATEMONITOR_CFG_SEV_LOW</option>
+            <option value="medium">COM_UPDATEMONITOR_CFG_SEV_MEDIUM</option>
+            <option value="high">COM_UPDATEMONITOR_CFG_SEV_HIGH</option>
+            <option value="critical">COM_UPDATEMONITOR_CFG_SEV_CRITICAL</option>
+        </field>
+        <field name="min_severity_findings" type="list" default="all" label="COM_UPDATEMONITOR_CFG_MIN_SEV_FINDINGS" description="COM_UPDATEMONITOR_CFG_MIN_SEV_FINDINGS_DESC">
+            <option value="all">COM_UPDATEMONITOR_CFG_SEV_ALL</option>
+            <option value="security">COM_UPDATEMONITOR_CFG_SEV_SECURITY</option>
+            <option value="low">COM_UPDATEMONITOR_CFG_SEV_LOW</option>
+            <option value="medium">COM_UPDATEMONITOR_CFG_SEV_MEDIUM</option>
+            <option value="high">COM_UPDATEMONITOR_CFG_SEV_HIGH</option>
+            <option value="critical">COM_UPDATEMONITOR_CFG_SEV_CRITICAL</option>
+        </field>
+        <field name="rcpt_core" type="textarea" rows="2" label="COM_UPDATEMONITOR_CFG_RCPT_CORE" description="COM_UPDATEMONITOR_CFG_RCPT_DESC" />
+        <field name="rcpt_extensions" type="textarea" rows="2" label="COM_UPDATEMONITOR_CFG_RCPT_EXT" description="COM_UPDATEMONITOR_CFG_RCPT_DESC" />
+        <field name="rcpt_findings" type="textarea" rows="2" label="COM_UPDATEMONITOR_CFG_RCPT_FINDINGS" description="COM_UPDATEMONITOR_CFG_RCPT_DESC" />
+        <field name="rcpt_reports" type="textarea" rows="2" label="COM_UPDATEMONITOR_CFG_RCPT_REPORTS" description="COM_UPDATEMONITOR_CFG_RCPT_DESC" />
+    </fieldset>
     <fieldset name="reports" label="COM_UPDATEMONITOR_CFG_REPORTS">
         <field name="report_weekly" type="radio" layout="joomla.form.field.radio.switcher" default="0" label="COM_UPDATEMONITOR_CFG_WEEKLY">
             <option value="0">JNO</option><option value="1">JYES</option>

@@ -10,8 +10,50 @@ use Joomla\Database\DatabaseInterface;
 /** Key/value state and activity log. */
 final class Store
 {
+    private static bool $schemaChecked = false;
+
     public function __construct(public readonly DatabaseInterface $db)
     {
+        $this->ensureSchema();
+    }
+
+    /**
+     * Adds columns introduced after the first release to existing installations (once, idempotent).
+     * New installations already get them from the install SQL.
+     */
+    private function ensureSchema(): void
+    {
+        if (self::$schemaChecked) {
+            return;
+        }
+
+        self::$schemaChecked = true;
+
+        try {
+            if ($this->getState('schema', '') === '2') {
+                return;
+            }
+
+            $table = $this->db->quoteName('#__updatemonitor_updates');
+            $cols  = $this->db->getTableColumns('#__updatemonitor_updates');
+            $alter = [];
+
+            if (!isset($cols['ignore_until'])) {
+                $alter[] = 'ADD COLUMN ' . $this->db->quoteName('ignore_until') . ' datetime NULL';
+            }
+
+            if (!isset($cols['ignore_note'])) {
+                $alter[] = 'ADD COLUMN ' . $this->db->quoteName('ignore_note') . " varchar(255) NOT NULL DEFAULT ''";
+            }
+
+            if ($alter) {
+                $this->db->setQuery('ALTER TABLE ' . $table . ' ' . implode(', ', $alter))->execute();
+            }
+
+            $this->setState('schema', '2');
+        } catch (\Throwable $e) {
+            // without the columns, ignore notes and expiry are unavailable; everything else keeps working
+        }
     }
 
     public static function now(): string

@@ -109,6 +109,8 @@ final class Monitor
                 }
             }
 
+            $this->expireIgnores();
+
             $current = $this->fetchPending();
             $stats   = $this->sync($current, $ok);
 
@@ -450,6 +452,25 @@ final class Monitor
         ]);
 
         $this->store->log('resolved', sprintf('Update resolved (%s): %s %s', $reason, $row->name, $row->available_version));
+    }
+
+    /** Ignored updates whose "ignore until" date has passed become open again. */
+    private function expireIgnores(): void
+    {
+        try {
+            $db  = $this->db;
+            $now = Store::now();
+            $q   = $db->getQuery(true)->select($db->quoteName(['id', 'name', 'available_version']))->from($db->quoteName('#__updatemonitor_updates'))
+                ->where($db->quoteName('ignored') . ' = 1')->where($db->quoteName('status') . ' = ' . $db->quote('pending'))
+                ->where($db->quoteName('ignore_until') . ' IS NOT NULL')->where($db->quoteName('ignore_until') . ' <= :now')->bind(':now', $now);
+
+            foreach ($db->setQuery($q)->loadObjectList() as $row) {
+                $this->store->update('#__updatemonitor_updates', ['id' => $row->id, 'ignored' => 0]);
+                $this->store->log('ignore', sprintf('Ignore expired, update is open again: %s %s', $row->name, $row->available_version));
+            }
+        } catch (\Throwable $e) {
+            $this->store->log('ignore', 'Could not check expired ignores: ' . $this->errorText($e), 'warning');
+        }
     }
 
     private function cleanup(): void

@@ -21,6 +21,7 @@ class HtmlView extends BaseHtmlView
     public ?object $core = null;
     public int $extCount = 0;
     public ?array $health = null;
+    public ?object $item = null;
     public array $statsData = [];
     public int $period = 90;
     public array $findings = [];
@@ -62,6 +63,12 @@ class HtmlView extends BaseHtmlView
                 break;
             case 'log':
                 $this->log = $db->setQuery('SELECT * FROM ' . $db->quoteName('#__updatemonitor_log') . ' ORDER BY id DESC', 0, 300)->loadObjectList();
+                break;
+            case 'ignore':
+                $id = $app->getInput()->getInt('id');
+                $q  = $db->getQuery(true)->select('*')->from($db->quoteName('#__updatemonitor_updates'))
+                    ->where($db->quoteName('id') . ' = :id')->bind(':id', $id, \Joomla\Database\ParameterType::INTEGER);
+                $this->item = $db->setQuery($q)->loadObject() ?: null;
                 break;
             case 'stats':
                 $period       = $app->getInput()->getInt('period', 90);
