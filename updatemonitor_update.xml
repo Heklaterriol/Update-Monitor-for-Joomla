@@ -19,6 +19,6 @@
         <maintainerurl>https://github.com/Heklaterriol</maintainerurl>
         <targetplatform name="joomla" version="((5\.[0-9]+)|(6\.[0-9]+))"/>
         <php_minimum>8.1</php_minimum>
-        <sha256>4b65d6d15a59f19f28856b85d4d149f7dd738826e12d27fe2896e2edb15f21b4</sha256>
+        <sha256>375ddce90cdcb71179b48d2522dfa6063c1cfe4435d9f602a1fd8178174c2305</sha256>
     </update>
 </updates>
