@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS `#__updatemonitor_log` (
 
 CREATE TABLE IF NOT EXISTS `#__updatemonitor_state` (
   `name` varchar(50) NOT NULL,
-  `value` text NULL,
+  `value` mediumtext NULL,
   PRIMARY KEY (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
 

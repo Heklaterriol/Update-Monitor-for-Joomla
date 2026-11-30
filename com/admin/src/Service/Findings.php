@@ -193,7 +193,7 @@ final class Findings
 
     private function velFeed(): ?array
     {
-        $body = Severity::download(self::VEL_URL, 16777216, 30);
+        $body = Severity::download(self::VEL_URL, 8388608, 30);
         $json = $body !== null ? json_decode($body, true) : null;
 
         if (!\is_array($json)) {
@@ -292,7 +292,7 @@ final class Findings
                     'risk'        => $risk,
                     'patch'       => $patch,
                     'vulnerable'  => $vulnerable,
-                    'cve'         => mb_substr(trim((string) ($it['cve_id'] ?? '')), 0, 120),
+                    'cve'         => Severity::cleanText((string) ($it['cve_id'] ?? ''), 120),
                     'url'         => (string) (($it['update_notice'] ?? '') ?: ($it['jed'] ?? '')),
                     'confidence'  => $confidence,
                 ];

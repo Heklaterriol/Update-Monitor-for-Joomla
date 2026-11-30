@@ -23,6 +23,18 @@ class ActionController extends BaseController
         }
     }
 
+    /** The id comes from the request: it must belong to an existing history entry. */
+    private function requireUpdate(int $id): void
+    {
+        $db = Factory::getContainer()->get(DatabaseInterface::class);
+        $q  = $db->getQuery(true)->select('COUNT(*)')->from($db->quoteName('#__updatemonitor_updates'))
+            ->where($db->quoteName('id') . ' = :id')->bind(':id', $id, ParameterType::INTEGER);
+
+        if ($id < 1 || (int) $db->setQuery($q)->loadResult() === 0) {
+            throw new \RuntimeException(Text::_('COM_UPDATEMONITOR_NO_DATA'), 404);
+        }
+    }
+
     private function back(string $layout = 'default', string $msg = '', string $type = 'message'): void
     {
         $this->setRedirect(Route::_('index.php?option=com_updatemonitor&view=monitor&layout=' . $layout, false), $msg, $type);
@@ -33,6 +45,7 @@ class ActionController extends BaseController
         $this->guard();
 
         $id    = $this->input->getInt('id');
+        $this->requireUpdate($id);
         $note  = mb_substr(trim(strip_tags((string) $this->input->getString('note', ''))), 0, 255);
         $until = trim((string) $this->input->getString('until', ''));
         $sql   = null;
@@ -68,6 +81,7 @@ class ActionController extends BaseController
         $this->guard();
 
         $id      = $this->input->getInt('id');
+        $this->requireUpdate($id);
         $monitor = Monitor::create();
         $monitor->store()->update('#__updatemonitor_updates', ['id' => $id, 'ignored' => 0, 'ignore_note' => '', 'ignore_until' => null], true);
         $monitor->store()->log('ignore', 'Update un-ignored (ID ' . $id . ')');

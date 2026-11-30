@@ -94,8 +94,21 @@ final class Channels
         return $ok;
     }
 
+    /** Remote texts (extension names etc.) must not forge lines, hidden characters or markdown links. */
+    private function sanitize(array $msg): array
+    {
+        $line = static fn ($l): string => str_replace(['](', '[', ']'], ['] (', '(', ')'], Severity::cleanText((string) $l, 400));
+
+        $msg['title'] = $line($msg['title'] ?? '');
+        $msg['lines'] = array_map($line, (array) ($msg['lines'] ?? []));
+
+        return $msg;
+    }
+
     private function deliverOne(string $channel, string $event, array $msg): bool
     {
+        $msg = $this->sanitize($msg);
+
         try {
             $good = match ($channel) {
                 'slack'    => $this->slack($msg),

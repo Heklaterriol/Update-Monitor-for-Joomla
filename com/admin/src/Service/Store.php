@@ -30,7 +30,7 @@ final class Store
         self::$schemaChecked = true;
 
         try {
-            if ($this->getState('schema', '') === '2') {
+            if ($this->getState('schema', '') === '3') {
                 return;
             }
 
@@ -50,7 +50,10 @@ final class Store
                 $this->db->setQuery('ALTER TABLE ' . $table . ' ' . implode(', ', $alter))->execute();
             }
 
-            $this->setState('schema', '2');
+            // state values (findings, caches) can exceed the 64 KB of TEXT
+            $this->db->setQuery('ALTER TABLE ' . $this->db->quoteName('#__updatemonitor_state') . ' MODIFY ' . $this->db->quoteName('value') . ' mediumtext NULL')->execute();
+
+            $this->setState('schema', '3');
         } catch (\Throwable $e) {
             // without the columns, ignore notes and expiry are unavailable; everything else keeps working
         }

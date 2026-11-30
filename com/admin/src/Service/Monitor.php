@@ -126,7 +126,7 @@ final class Monitor
 
                 if ($ok) {
                     $this->store->setState('last_scheduled_success', Store::now());
-            }
+                }
             }
 
             $this->store->log('check', sprintf(
@@ -142,7 +142,7 @@ final class Monitor
 
             try {
                 $findings = (new Findings($this->store, $this->params))->collect();
-                $this->store->setState('findings', (string) json_encode(\array_slice($findings, 0, 300), JSON_UNESCAPED_UNICODE));
+                $this->store->setState('findings', (string) json_encode(\array_slice($findings, 0, 150), JSON_UNESCAPED_UNICODE));
                 $this->store->setState('findings_checked', Store::now());
                 $this->store->log('security', sprintf('Security checks finished: %d finding(s).', \count($findings)));
             } catch (\Throwable $e) {
@@ -285,7 +285,7 @@ final class Monitor
                 'type'         => $r['type'],
                 'folder'       => (string) $r['folder'],
                 'client_id'    => (int) $r['client_id'],
-                'name'         => $r['name'],
+                'name'         => Severity::cleanText((string) $r['name'], 255),
                 'type_label'   => self::typeLabel($r['type'], $r['element']),
                 'installed'    => $installed,
                 'available'    => $r['available'],
@@ -333,6 +333,7 @@ final class Monitor
         Severity::$deadline = time() + 120;
 
         foreach ($current as $c) {
+            try {
             $uid            = sha1($c['ident'] . '|' . $c['available']);
             $seen[$uid]     = true;
             $idents[$c['ident']] = true;
@@ -391,6 +392,10 @@ final class Monitor
             }
 
             $this->store->update('#__updatemonitor_updates', (array) $upd, true);
+            } catch (\Throwable $e) {
+                // one broken or oversized entry from an update server must never blind the monitor for all others
+                $this->store->log('check', sprintf('Update "%s" could not be processed: %s', (string) ($c['name'] ?? '?'), $this->errorText($e)), 'warning');
+            }
         }
 
         // Resolution handling – only after a fully successful update search

@@ -69,12 +69,77 @@ final class Severity
     /** Deadline (unix time) after which no more changelogs are fetched in this run; 0 = unlimited. */
     public static int $deadline = 0;
 
-    /** Only http(s) URLs are accepted (blocks javascript:, data:, file: ... from remote update data). */
+    /**
+     * Only plain http(s) URLs are accepted: no other schemes (javascript:, data:, file: ...), no user info
+     * (user:pass@ / spoofed hosts), no control characters, at most 1024 characters.
+     */
     public static function safeUrl(string $url): string
     {
         $url = trim($url);
 
-        return (preg_match('#^https?://#i', $url) && filter_var($url, FILTER_VALIDATE_URL)) ? $url : '';
+        if ($url === '' || \strlen($url) > 1024 || !preg_match('#^https?://#i', $url) || !filter_var($url, FILTER_VALIDATE_URL)) {
+            return '';
+        }
+
+        // characters that could break out of an HTML attribute or a script context are never valid here
+        if (preg_match('/["\'<>`\\\\\s]/', $url)) {
+            return '';
+        }
+
+        $parts = parse_url($url);
+
+        if ($parts === false || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+            return '';
+        }
+
+        return $url;
+    }
+
+    /** Removes control and bidirectional-override characters from remote text and limits its length. */
+    public static function cleanText(string $text, int $max = 255): string
+    {
+        $text = preg_replace('/[\x00-\x1F\x7F\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]+/u', ' ', $text) ?? '';
+        $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
+
+        return mb_substr($text, 0, $max);
+    }
+
+    /** True only for globally routable addresses. Also rejects IPv4-in-IPv6 forms, NAT64, 6to4, Teredo and shared/test ranges. */
+    public static function isPublicIp(string $ip): bool
+    {
+        $packed = @inet_pton($ip);
+
+        if ($packed === false) {
+            return false;
+        }
+
+        if (\strlen($packed) === 16) {
+            $hex = bin2hex($packed);
+
+            // ::/96 (incl. ::1), ::ffff:0:0/96 (IPv4-mapped), 64:ff9b::/96 (NAT64), 2002::/16 (6to4), 2001::/32 (Teredo)
+            foreach (['000000000000000000000000', '00000000000000000000ffff', '0064ff9b', '2002', '20010000'] as $prefix) {
+                if (str_starts_with($hex, $prefix)) {
+                    return false;
+                }
+            }
+        } else {
+            $long = ip2long($ip);
+
+            if ($long === false) {
+                return false;
+            }
+
+            // shared address space (carrier-grade NAT, some cloud metadata), IETF protocol, benchmarking, documentation ranges
+            foreach ([['100.64.0.0', 10], ['192.0.0.0', 24], ['192.0.2.0', 24], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24]] as [$net, $bits]) {
+                $mask = ~((1 << (32 - $bits)) - 1) & 0xFFFFFFFF;
+
+                if (($long & $mask) === (ip2long($net) & $mask)) {
+                    return false;
+                }
+            }
+        }
+
+        return (bool) filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
     }
 
     /** SSRF guard: the host must resolve to public addresses only. */
@@ -103,7 +168,7 @@ final class Severity
         }
 
         foreach ($ips as $ip) {
-            if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            if (!self::isPublicIp((string) $ip)) {
                 return false;
             }
         }
@@ -188,7 +253,11 @@ final class Severity
                     }
 
                     foreach ($nodes as $node) {
-                        $text = trim((string) $node);
+                        if (\count($items) >= 20) {
+                            break;
+                        }
+
+                        $text = self::cleanText((string) $node, 500);
                         $sev  = self::normalize((string) ($node['severity'] ?? '')) ?: $sectionSev;
 
                         if ($sev === '' && preg_match('/\b(critical|high|medium|moderate|low|kritisch|hoch|mittel|niedrig)\b/i', $text, $m)) {

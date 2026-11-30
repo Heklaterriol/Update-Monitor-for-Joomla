@@ -143,7 +143,7 @@ class HtmlView extends BaseHtmlView
         $s['installer_list'] = (int) $db->setQuery('SELECT COUNT(*) FROM ' . $db->quoteName('#__updates') . ' WHERE extension_id > 0')->loadResult();
         $fixed          = (new Stats($db, ComponentHelper::getParams('com_updatemonitor')))->compute(90)['fixed']['all'];
         $s['fix_median'] = $fixed['n'] ? Stats::human($fixed['median']) : '–';
-        $this->stats = $s;
+        $this->stats  = $s;
         $this->health = $s['last_check'] !== '' ? (new Health($store, ComponentHelper::getParams('com_updatemonitor')))->evaluate() : null;
         $rest = [];
 

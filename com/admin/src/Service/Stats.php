@@ -37,7 +37,7 @@ final class Stats
         }
 
         if ($seconds < 3600) {
-            return '<1 h';
+            return '< 1 h';
         }
 
         return $seconds < 172800 ? round($seconds / 3600) . ' h' : round($seconds / 86400, 1) . ' d';

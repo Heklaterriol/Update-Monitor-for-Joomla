@@ -6,7 +6,7 @@
     <creationDate>2026-11</creationDate>
     <copyright>(C) 2026</copyright>
     <license>GNU General Public License version 2 or later</license>
-    <version>1.5.0</version>
+    <version>1.5.1</version>
     <description>Watches Joomla, your extensions and your language packs for new versions, keeps a history and sends notifications. Installs nothing itself.</description>
     <scriptfile>script.php</scriptfile>
     <updateservers>

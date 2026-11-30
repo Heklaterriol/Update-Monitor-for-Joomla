@@ -3,6 +3,28 @@
     <changelog>
         <element>pkg_updatemonitor</element>
         <type>package</type>
+        <version>1.5.1</version>
+        <security>
+            <item severity="low">The address check for downloads let IPv4-mapped IPv6 addresses (for example ::ffff:127.0.0.1) and the 100.64.0.0/10 range pass. They are now rejected, together with NAT64, 6to4 and Teredo forms.</item>
+            <item severity="low">Links from update data with user info (user:pass@host) or characters that can break out of an HTML attribute are rejected.</item>
+            <item severity="low">Texts from update servers are stripped of control and bidirectional-override characters, changelog entries are limited to 20 per update, and chat messages neutralise masked links and forged lines.</item>
+        </security>
+        <fix>
+            <item>One malformed or oversized entry from an update server no longer stops the check for all other updates.</item>
+            <item>The internal state table can hold more than 64 KB (security findings could exceed it with strict SQL mode).</item>
+            <item>Ids in requests must belong to an existing history entry.</item>
+        </fix>
+        <language/>
+        <addition>
+            <item>Test suite for the security-relevant logic (tests/run.sh).</item>
+        </addition>
+        <change/>
+        <remove/>
+        <note/>
+    </changelog>
+    <changelog>
+        <element>pkg_updatemonitor</element>
+        <type>package</type>
         <version>1.5.0</version>
         <security/>
         <fix/>
