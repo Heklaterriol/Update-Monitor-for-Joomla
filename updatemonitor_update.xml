@@ -19,6 +19,6 @@
         <maintainerurl>https://github.com/YOUR_GITHUB_USER</maintainerurl>
         <targetplatform name="joomla" version="((5\.[0-9]+)|(6\.[0-9]+))"/>
         <php_minimum>8.1</php_minimum>
-        <sha256>7b6eb26ce10ed7c2376effa79f8e3f5995ddc6d7ce66896b9a77c293e539d040</sha256>
+        <sha256>d383a9f0e97f95bb610d4c0e4402a9c3e07bc5a9ba374595db63d6a18539368e</sha256>
     </update>
 </updates>
