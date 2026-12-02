@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <extension type="module" client="administrator" method="upgrade">
     <name>MOD_UPDATEMONITOR</name>
-    <author>Your Name</author>
+    <author>Hekla</author>
     <creationDate>2026-11</creationDate>
     <copyright>(C) 2026</copyright>
     <license>GNU General Public License version 2 or later</license>

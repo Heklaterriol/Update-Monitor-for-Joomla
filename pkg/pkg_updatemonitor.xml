@@ -2,7 +2,7 @@
 <extension type="package" method="upgrade">
     <name>Update Monitor for Joomla</name>
     <packagename>updatemonitor</packagename>
-    <author>Your Name</author>
+    <author>Hekla</author>
     <creationDate>2026-11</creationDate>
     <copyright>(C) 2026</copyright>
     <license>GNU General Public License version 2 or later</license>
