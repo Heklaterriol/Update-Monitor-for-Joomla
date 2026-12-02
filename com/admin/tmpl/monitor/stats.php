@@ -15,6 +15,11 @@ $periods = [30 => '30', 90 => '90', 365 => '365', 0 => 'ALL'];
 ?>
 <form action="<?php echo Route::_('index.php?option=com_updatemonitor&view=monitor&layout=stats'); ?>" method="post" name="adminForm" id="adminForm">
 <?php include __DIR__ . '/_nav.php'; ?>
+<style>
+    .um-fixed { table-layout: fixed; max-width: none; }
+    .um-fixed th, .um-fixed td { width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .um-fixed th:first-child, .um-fixed td:first-child { width: 16rem; }
+</style>
 
 <div class="btn-group mb-3">
     <?php foreach ($periods as $days => $key) : ?>
@@ -23,8 +28,8 @@ $periods = [30 => '30', 90 => '90', 365 => '365', 0 => 'ALL'];
 </div>
 <p class="text-muted small"><?php echo Text::_('COM_UPDATEMONITOR_STATS_NOTE'); ?></p>
 
-<h3 class="h5 mt-4"><?php echo Text::_('COM_UPDATEMONITOR_STATS_FIXED_TITLE'); ?></h3>
-<table class="table table-striped table-sm">
+<h3 class="mt-4"><?php echo Text::_('COM_UPDATEMONITOR_STATS_FIXED_TITLE'); ?></h3>
+<div class="table-responsive"><table class="table table-striped table-sm um-fixed" style="width:66rem">
     <thead><tr>
         <th><?php echo Text::_('COM_UPDATEMONITOR_COL_GROUP'); ?></th><th><?php echo Text::_('COM_UPDATEMONITOR_COL_FIXED'); ?></th>
         <th><?php echo Text::_('COM_UPDATEMONITOR_COL_MEDIAN'); ?></th><th><?php echo Text::_('COM_UPDATEMONITOR_COL_AVERAGE'); ?></th>
@@ -39,10 +44,10 @@ $periods = [30 => '30', 90 => '90', 365 => '365', 0 => 'ALL'];
         </tr>
     <?php endforeach; ?>
     </tbody>
-</table>
+</table></div>
 
-<h3 class="h5 mt-4"><?php echo Text::_('COM_UPDATEMONITOR_STATS_OPEN_TITLE'); ?></h3>
-<table class="table table-striped table-sm">
+<h3 class="mt-4"><?php echo Text::_('COM_UPDATEMONITOR_STATS_OPEN_TITLE'); ?></h3>
+<div class="table-responsive"><table class="table table-striped table-sm um-fixed" style="width:56rem">
     <thead><tr>
         <th><?php echo Text::_('COM_UPDATEMONITOR_COL_GROUP'); ?></th><th><?php echo Text::_('COM_UPDATEMONITOR_COL_OPEN'); ?></th>
         <th><?php echo Text::_('COM_UPDATEMONITOR_COL_AVERAGE'); ?></th><th><?php echo Text::_('COM_UPDATEMONITOR_COL_LONGEST'); ?></th>
@@ -57,11 +62,11 @@ $periods = [30 => '30', 90 => '90', 365 => '365', 0 => 'ALL'];
         </tr>
     <?php endforeach; ?>
     </tbody>
-</table>
+</table></div>
 
 <?php if ($d['oldest']) : ?>
-<h3 class="h5 mt-4"><?php echo Text::_('COM_UPDATEMONITOR_STATS_OLDEST_TITLE'); ?></h3>
-<table class="table table-striped table-sm">
+<h3 class="mt-4"><?php echo Text::_('COM_UPDATEMONITOR_STATS_OLDEST_TITLE'); ?></h3>
+<div class="table-responsive"><table class="table table-striped table-sm um-fixed" style="width:76rem">
     <thead><tr>
         <th><?php echo Text::_('COM_UPDATEMONITOR_COL_NAME'); ?></th><th><?php echo Text::_('COM_UPDATEMONITOR_COL_TYPE'); ?></th>
         <th><?php echo Text::_('COM_UPDATEMONITOR_COL_INSTALLED'); ?></th><th><?php echo Text::_('COM_UPDATEMONITOR_COL_AVAILABLE'); ?></th>
@@ -78,11 +83,11 @@ $periods = [30 => '30', 90 => '90', 365 => '365', 0 => 'ALL'];
         </tr>
     <?php endforeach; ?>
     </tbody>
-</table>
+</table></div>
 <?php endif; ?>
 
-<h3 class="h5 mt-4"><?php echo Text::_('COM_UPDATEMONITOR_STATS_MONTHS_TITLE'); ?></h3>
-<table class="table table-striped table-sm">
+<h3 class="mt-4"><?php echo Text::_('COM_UPDATEMONITOR_STATS_MONTHS_TITLE'); ?></h3>
+<div class="table-responsive"><table class="table table-striped table-sm um-fixed" style="width:46rem">
     <thead><tr>
         <th><?php echo Text::_('COM_UPDATEMONITOR_COL_MONTH'); ?></th><th><?php echo Text::_('COM_UPDATEMONITOR_COL_DETECTED'); ?></th>
         <th><?php echo Text::_('COM_UPDATEMONITOR_COL_FIXED'); ?></th><th><?php echo Text::_('COM_UPDATEMONITOR_COL_MEDIAN'); ?></th>
@@ -92,5 +97,5 @@ $periods = [30 => '30', 90 => '90', 365 => '365', 0 => 'ALL'];
         <tr><td><?php echo $e($month); ?></td><td><?php echo (int) $m['detected']; ?></td><td><?php echo (int) $m['fixed']; ?></td><td><?php echo Stats::human($m['median']); ?></td></tr>
     <?php endforeach; ?>
     </tbody>
-</table>
+</table></div>
 </form>

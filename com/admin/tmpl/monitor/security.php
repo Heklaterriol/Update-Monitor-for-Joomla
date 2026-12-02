@@ -7,7 +7,7 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
 
 $e      = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
-$groups = ['vel' => 'VEL', 'eol' => 'EOL', 'disabled' => 'DISABLED', 'nosrc' => 'NOSRC', 'srvoff' => 'SRVOFF', 'stale' => 'STALE'];
+$groups = ['vel' => 'VEL', 'velmaybe' => 'VELMAYBE', 'eol' => 'EOL', 'disabled' => 'DISABLED', 'nosrc' => 'NOSRC', 'srvoff' => 'SRVOFF', 'stale' => 'STALE'];
 ?>
 <form action="<?php echo Route::_('index.php?option=com_updatemonitor&view=monitor&layout=security'); ?>" method="post" name="adminForm" id="adminForm">
 <?php include __DIR__ . '/_nav.php'; ?>

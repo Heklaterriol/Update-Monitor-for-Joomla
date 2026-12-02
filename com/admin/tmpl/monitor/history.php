@@ -12,6 +12,11 @@ $d = static fn ($v) => $v ? HTMLHelper::_('date', $v, Text::_('DATE_FORMAT_LC5')
 ?>
 <form action="<?php echo Route::_('index.php?option=com_updatemonitor&view=monitor&layout=history'); ?>" method="post" name="adminForm" id="adminForm">
 <?php include __DIR__ . '/_nav.php'; ?>
+<div class="btn-group mb-3">
+<?php foreach (['all' => 'COM_UPDATEMONITOR_PERIOD_ALL', 'resolved' => 'COM_UPDATEMONITOR_STATUS_RESOLVED'] as $f => $key) : ?>
+    <a class="btn btn-sm btn-<?php echo $this->filter === $f ? '' : 'outline-'; ?>primary" href="<?php echo Route::_('index.php?option=com_updatemonitor&view=monitor&layout=history&filter=' . $f); ?>"><?php echo Text::_($key); ?></a>
+<?php endforeach; ?>
+</div>
 <?php if (!$this->items) : ?>
     <div class="alert alert-info"><?php echo Text::_('COM_UPDATEMONITOR_NO_DATA'); ?></div>
 <?php else : ?>

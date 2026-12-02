@@ -64,7 +64,13 @@ final class Monitor
             return [Text::_('COM_UPDATEMONITOR_MSG_CHECK_FAILED'), 'error'];
         }
 
-        $n = (int) $res['pending'];
+        $n  = (int) $res['pending'];
+        $ig = min($n, max(0, (int) ($res['ignored'] ?? 0)));
+
+        // updates that were ignored on purpose do not turn the message yellow
+        if ($ig > 0) {
+            return [Text::sprintf('COM_UPDATEMONITOR_MSG_CHECK_DONE_IGNORED', $n, $ig), ($n - $ig) > 0 ? 'warning' : 'message'];
+        }
 
         return [Text::sprintf('COM_UPDATEMONITOR_MSG_CHECK_DONE', $n), $n > 0 ? 'warning' : 'message'];
     }
@@ -77,7 +83,7 @@ final class Monitor
      */
     public function run(string $trigger = 'scheduled'): array
     {
-        $result = ['ok' => false, 'pending' => 0, 'message' => ''];
+        $result = ['ok' => false, 'pending' => 0, 'ignored' => 0, 'message' => ''];
 
         $scheduled = $trigger === 'scheduled';
         $sendMail  = match ($trigger) {
@@ -166,7 +172,7 @@ final class Monitor
                 $this->cleanup();
             }
 
-            $result = ['ok' => $ok, 'pending' => \count($current), 'message' => ''];
+            $result = ['ok' => $ok, 'pending' => \count($current), 'ignored' => min($this->countIgnored(), \count($current)), 'message' => ''];
         } catch (\Throwable $e) {
             $this->store->log('check', 'Check failed: ' . $this->errorText($e), 'error');
 
@@ -457,6 +463,15 @@ final class Monitor
         ]);
 
         $this->store->log('resolved', sprintf('Update resolved (%s): %s %s', $reason, $row->name, $row->available_version));
+    }
+
+    private function countIgnored(): int
+    {
+        $db = $this->db;
+        $q  = $db->getQuery(true)->select('COUNT(*)')->from($db->quoteName('#__updatemonitor_updates'))
+            ->where($db->quoteName('status') . ' = ' . $db->quote('pending'))->where($db->quoteName('ignored') . ' = 1');
+
+        return (int) $db->setQuery($q)->loadResult();
     }
 
     /** Ignored updates whose "ignore until" date has passed become open again. */

@@ -4,6 +4,7 @@ namespace Custom\Component\UpdateMonitor\Administrator\View\Monitor;
 
 \defined('_JEXEC') or die;
 
+use Custom\Component\UpdateMonitor\Administrator\Service\ExtensionName;
 use Custom\Component\UpdateMonitor\Administrator\Service\Health;
 use Custom\Component\UpdateMonitor\Administrator\Service\Monitor;
 use Custom\Component\UpdateMonitor\Administrator\Service\Severity;
@@ -55,11 +56,18 @@ class HtmlView extends BaseHtmlView
 
         switch ($this->getLayout()) {
             case 'updates':
-                $this->filter = Factory::getApplication()->getInput()->getCmd('filter', 'pending');
-                $this->items  = $this->updates($db, $this->filter === 'ignored' ? "status='pending' AND ignored=1" : "status='pending' AND ignored=0");
+                $filter       = $app->getInput()->getCmd('filter', 'pending');
+                $this->filter = \in_array($filter, ['pending', 'security', 'ignored'], true) ? $filter : 'pending';
+                $where        = [
+                    'pending'  => "status='pending' AND ignored=0",
+                    'security' => "status='pending' AND ignored=0 AND severity <> ''",
+                    'ignored'  => "status='pending' AND ignored=1",
+                ][$this->filter];
+                $this->items = $this->updates($db, $where);
                 break;
             case 'history':
-                $this->items = $this->updates($db, '1=1', 'first_detected DESC', 300);
+                $this->filter = $app->getInput()->getCmd('filter', 'all') === 'resolved' ? 'resolved' : 'all';
+                $this->items  = $this->updates($db, $this->filter === 'resolved' ? "status='resolved'" : '1=1', 'first_detected DESC', 300);
                 break;
             case 'log':
                 $this->log = $db->setQuery('SELECT * FROM ' . $db->quoteName('#__updatemonitor_log') . ' ORDER BY id DESC', 0, 300)->loadObjectList();
@@ -141,8 +149,6 @@ class HtmlView extends BaseHtmlView
         $s['findings']  = \count($found);
         $s['vel']       = \count(array_filter($found, static fn ($f) => $f['kind'] === 'vel'));
         $s['installer_list'] = (int) $db->setQuery('SELECT COUNT(*) FROM ' . $db->quoteName('#__updates') . ' WHERE extension_id > 0')->loadResult();
-        $fixed          = (new Stats($db, ComponentHelper::getParams('com_updatemonitor')))->compute(90)['fixed']['all'];
-        $s['fix_median'] = $fixed['n'] ? Stats::human($fixed['median']) : '–';
         $this->stats  = $s;
         $this->health = $s['last_check'] !== '' ? (new Health($store, ComponentHelper::getParams('com_updatemonitor')))->evaluate() : null;
         $rest = [];
@@ -166,12 +172,19 @@ class HtmlView extends BaseHtmlView
             ->select([
                 $db->quoteName('s.update_site_id'), $db->quoteName('s.name'), $db->quoteName('s.type'), $db->quoteName('s.location'),
                 $db->quoteName('s.enabled'), $db->quoteName('s.last_check_timestamp'), $db->quoteName('e.name', 'extension'),
+                $db->quoteName('e.type', 'etype'), $db->quoteName('e.element', 'eelement'), $db->quoteName('e.folder', 'efolder'), $db->quoteName('e.client_id', 'eclient'),
             ])
             ->from($db->quoteName('#__update_sites', 's'))
             ->join('LEFT', $db->quoteName('#__update_sites_extensions', 'se') . ' ON se.update_site_id = s.update_site_id')
             ->join('LEFT', $db->quoteName('#__extensions', 'e') . ' ON e.extension_id = se.extension_id')
             ->order($db->quoteName('s.name'));
 
-        return $db->setQuery($q)->loadObjectList();
+        $rows = $db->setQuery($q)->loadObjectList();
+
+        foreach ($rows as $r) {
+            $r->extension_label = $r->extension === null ? '' : ExtensionName::label((string) $r->extension, (string) $r->etype, (string) $r->eelement, (string) $r->efolder, (int) $r->eclient);
+        }
+
+        return $rows;
     }
 }

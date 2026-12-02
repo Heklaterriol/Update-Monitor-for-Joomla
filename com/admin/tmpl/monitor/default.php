@@ -10,7 +10,7 @@ use Joomla\CMS\Router\Route;
 $e = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $d = static fn ($v) => $v ? HTMLHelper::_('date', $v, Text::_('DATE_FORMAT_LC5')) : Text::_('COM_UPDATEMONITOR_NEVER');
 $s = $this->stats;
-$card = static fn (string $label, $value, string $cls = '') => '<div class="col-6 col-md-3"><div class="card text-center h-100"><div class="card-body"><div class="display-6 ' . $cls . '">' . $value . '</div><div class="text-muted">' . $label . '</div></div></div></div>';
+$card = static fn (string $label, $value, string $cls = '', string $url = '', string $hint = '') => '<div class="col"><a class="um-card text-decoration-none text-reset d-block h-100" href="' . $url . '" title="' . htmlspecialchars($hint, ENT_QUOTES, 'UTF-8') . '"><div class="card text-center h-100"><div class="card-body py-2 px-2"><div class="fs-3 lh-1 ' . $cls . '">' . $value . '</div><div class="small text-muted mt-1">' . $label . '</div></div></div></a></div>';
 ?>
 <form action="<?php echo Route::_('index.php?option=com_updatemonitor&view=monitor'); ?>" method="post" name="adminForm" id="adminForm">
 <?php include __DIR__ . '/_nav.php'; ?>
@@ -70,13 +70,13 @@ $card = static fn (string $label, $value, string $cls = '') => '<div class="col-
     </div>
 <?php endif; ?>
 
-<div class="row g-3 mb-4">
-    <?php echo $card(Text::_('COM_UPDATEMONITOR_PENDING'), $s['pending']); ?>
-    <?php echo $card(Text::_('COM_UPDATEMONITOR_SECURITY_UPDATES'), $s['security'], $s['security'] ? 'text-danger' : ''); ?>
-    <?php echo $card(Text::_('COM_UPDATEMONITOR_FINDINGS'), $s['findings'], $s['findings'] ? 'text-warning' : ''); ?>
-    <?php echo $card(Text::_('COM_UPDATEMONITOR_IGNORED'), $s['ignored']); ?>
-    <?php echo $card(Text::_('COM_UPDATEMONITOR_RESOLVED_30D'), $s['resolved30'], 'text-success'); ?>
-    <?php echo $card(Text::_('COM_UPDATEMONITOR_CARD_MEDIAN'), $e($s['fix_median'])); ?>
+<style>.um-card .card { transition: box-shadow .15s; } .um-card:hover .card { box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .25); }</style>
+<div class="row row-cols-2 row-cols-md-5 g-3 mb-4">
+    <?php echo $card(Text::_('COM_UPDATEMONITOR_PENDING'), $s['pending'], '', Route::_('index.php?option=com_updatemonitor&view=monitor&layout=updates'), Text::_('COM_UPDATEMONITOR_CARD_HINT_PENDING')); ?>
+    <?php echo $card(Text::_('COM_UPDATEMONITOR_SECURITY_UPDATES'), $s['security'], $s['security'] ? 'text-danger' : '', Route::_('index.php?option=com_updatemonitor&view=monitor&layout=updates&filter=security'), Text::_('COM_UPDATEMONITOR_CARD_HINT_SECURITY')); ?>
+    <?php echo $card(Text::_('COM_UPDATEMONITOR_FINDINGS'), $s['findings'], $s['findings'] ? 'text-warning' : '', Route::_('index.php?option=com_updatemonitor&view=monitor&layout=security'), Text::_('COM_UPDATEMONITOR_CARD_HINT_FINDINGS')); ?>
+    <?php echo $card(Text::_('COM_UPDATEMONITOR_IGNORED'), $s['ignored'], '', Route::_('index.php?option=com_updatemonitor&view=monitor&layout=updates&filter=ignored'), Text::_('COM_UPDATEMONITOR_CARD_HINT_IGNORED')); ?>
+    <?php echo $card(Text::_('COM_UPDATEMONITOR_RESOLVED_30D'), $s['resolved30'], 'text-success', Route::_('index.php?option=com_updatemonitor&view=monitor&layout=history&filter=resolved'), Text::_('COM_UPDATEMONITOR_CARD_HINT_RESOLVED')); ?>
 </div>
 
 <?php if ($s['security']) : ?>
@@ -92,7 +92,7 @@ $card = static fn (string $label, $value, string $cls = '') => '<div class="col-
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
             <h3 class="h5 mb-0"><?php echo Text::_('COM_UPDATEMONITOR_EXTENSION_UPDATES'); ?></h3>
             <?php if ($this->extCount) : ?>
-                <a class="btn btn-warning btn-sm" href="<?php echo Route::_('index.php?option=com_installer&view=update'); ?>"><?php echo Text::sprintf('COM_UPDATEMONITOR_OPEN_EXT_UPDATES', (int) $this->extCount); ?></a>
+                <a class="btn btn-warning" href="<?php echo Route::_('index.php?option=com_installer&view=update'); ?>"><?php echo Text::sprintf('COM_UPDATEMONITOR_OPEN_EXT_UPDATES', (int) $this->extCount); ?></a>
             <?php endif; ?>
         </div>
         <?php if (!$this->items && $s['last_check']) : ?>

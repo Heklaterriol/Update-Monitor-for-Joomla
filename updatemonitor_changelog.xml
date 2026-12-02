@@ -3,6 +3,47 @@
     <changelog>
         <element>pkg_updatemonitor</element>
         <type>package</type>
+        <version>1.5.3</version>
+        <security/>
+        <fix>
+            <item>Vulnerable Extensions List: plugins and modules that belong to a package are no longer compared on their own, and plugins no longer match through their element name. This removed many false and duplicate findings (for example every JCE plugin and an AcyMailing plugin of Convert Forms).</item>
+            <item>Vulnerable Extensions List: one finding per list entry; entries that fit several installed extensions are reported once for the main extension.</item>
+            <item>Vulnerable Extensions List: an entry without a clear version range is no longer assumed to affect all versions. It is shown as a possible match and triggers neither the banner nor a message. Versions are compared only when both are plain version numbers.</item>
+            <item>Update blind spots: Joomla's own extensions, including those added after Joomla 4.0 (templates, workflow and media plugins and more), are no longer listed as extensions without an update source.</item>
+        </fix>
+        <language/>
+        <addition>
+            <item>Security checks tab: group "Vulnerable Extensions List: possible matches".</item>
+        </addition>
+        <change/>
+        <remove/>
+        <note>After the update the next check recomputes the list results. Findings that were wrong disappear; affected extensions may be announced once more.</note>
+    </changelog>
+    <changelog>
+        <element>pkg_updatemonitor</element>
+        <type>package</type>
+        <version>1.5.2</version>
+        <security/>
+        <fix>
+            <item>The update server list shows readable extension names instead of language keys and element names (for example PKG_CACHECLEANER, pkg_jem, com_joomlaupdate).</item>
+        </fix>
+        <language/>
+        <addition>
+            <item>Dashboard counters link to the matching list; new filters "Security updates" in the update list and "Resolved" in the history.</item>
+        </addition>
+        <change>
+            <item>Smaller dashboard counters, five in a row; the median counter was removed.</item>
+            <item>"Security findings" is now called "Security risks" and the counters carry explanatory tooltips.</item>
+            <item>The message after a check names how many of the available updates are ignored; it stays green if only ignored updates remain.</item>
+            <item>Statistics tables have a consistent column layout and are only as wide as needed.</item>
+            <item>The button to the Joomla extension updates uses the normal font size.</item>
+        </change>
+        <remove/>
+        <note/>
+    </changelog>
+    <changelog>
+        <element>pkg_updatemonitor</element>
+        <type>package</type>
         <version>1.5.1</version>
         <security>
             <item severity="low">The address check for downloads let IPv4-mapped IPv6 addresses (for example ::ffff:127.0.0.1) and the 100.64.0.0/10 range pass. They are now rejected, together with NAT64, 6to4 and Teredo forms.</item>

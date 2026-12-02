@@ -13,7 +13,7 @@ $e = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
     <tbody>
     <?php foreach ($this->servers as $s) : ?>
         <tr>
-            <td><?php echo $e($s->name); ?></td><td><?php echo $e($s->extension); ?></td><td><?php echo $e($s->type); ?></td>
+            <td><?php echo $e($s->name); ?></td><td><?php echo $e($s->extension_label); ?></td><td><?php echo $e($s->type); ?></td>
             <td style="word-break:break-all"><?php echo $e($s->location); ?></td>
             <td><?php echo $s->enabled ? '<span class="badge bg-success">✓</span>' : '<span class="badge bg-danger">✗</span>'; ?></td>
             <td><?php echo $s->last_check_timestamp ? date('Y-m-d H:i', (int) $s->last_check_timestamp) : '–'; ?></td>

@@ -4,6 +4,7 @@ namespace Custom\Component\UpdateMonitor\Administrator\Service;
 
 \defined('_JEXEC') or die;
 
+use Joomla\CMS\Extension\ExtensionHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\Database\ParameterType;
@@ -87,7 +88,7 @@ final class Findings
 
         $db = $this->store->db;
         $q  = $db->getQuery(true)
-            ->select($db->quoteName(['extension_id', 'name', 'type', 'element', 'folder', 'enabled', 'package_id', 'manifest_cache']))
+            ->select($db->quoteName(['extension_id', 'name', 'type', 'element', 'folder', 'client_id', 'protected', 'enabled', 'package_id', 'manifest_cache']))
             ->from($db->quoteName('#__extensions'))
             ->where($db->quoteName('extension_id') . ' >= ' . self::CORE_ID_LIMIT)
             ->whereIn($db->quoteName('type'), ['component', 'module', 'plugin', 'template', 'library', 'package'], ParameterType::STRING);
@@ -95,7 +96,13 @@ final class Findings
         $this->installed = [];
 
         foreach ($db->setQuery($q)->loadAssocList() as $r) {
-            $m       = json_decode((string) $r['manifest_cache'], true) ?: [];
+            $m = json_decode((string) $r['manifest_cache'], true) ?: [];
+
+            // Joomla adds core extensions with ids above 10000 in later releases, so the id alone is not enough
+            if ($this->isCore($r, $m)) {
+                continue;
+            }
+
             $element = (string) $r['element'];
 
             $this->installed[] = [
@@ -115,41 +122,52 @@ final class Findings
         return $this->installed;
     }
 
+    /** Joomla's own extensions: protected flag, author "Joomla! Project", or Joomla's list of core extensions. */
+    private function isCore(array $r, array $manifest): bool
+    {
+        if ((int) ($r['protected'] ?? 0) === 1) {
+            return true;
+        }
+
+        $author = (string) ($manifest['author'] ?? '');
+
+        if (stripos($author, 'Joomla! Project') !== false || stripos($author, 'Open Source Matters') !== false) {
+            return true;
+        }
+
+        if (class_exists(ExtensionHelper::class) && method_exists(ExtensionHelper::class, 'checkIfCoreExtension')) {
+            try {
+                $type = (string) ($r['type'] ?? '');
+
+                return (bool) ExtensionHelper::checkIfCoreExtension($type, (string) ($r['element'] ?? ''), (int) ($r['client_id'] ?? 0), $type === 'plugin' ? (string) ($r['folder'] ?? '') : null);
+            } catch (\Throwable $e) {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
     /** Readable name (manifest names are often language keys). */
     private function label(array $e): string
     {
-        $name = $e['name'];
-
-        if (!preg_match('/^[A-Z0-9_]+$/', $name)) {
-            return $name;
-        }
-
-        try {
-            $lang = Factory::getApplication()->getLanguage();
-            $ext  = match ($e['type']) {
-                'plugin'   => 'plg_' . $e['folder'] . '_' . $e['element'],
-                'template' => 'tpl_' . $e['element'],
-                default    => $e['element'],
-            };
-
-            foreach ([JPATH_ADMINISTRATOR, JPATH_ADMINISTRATOR . '/components/' . $ext, JPATH_PLUGINS . '/' . $e['folder'] . '/' . $e['element'], JPATH_SITE . '/modules/' . $ext] as $base) {
-                $lang->load($ext . '.sys', $base);
-            }
-
-            $t = Text::_($name);
-
-            return $t !== $name ? $t : $e['element'];
-        } catch (\Throwable $ex) {
-            return $e['element'];
-        }
+        return ExtensionName::label($e['name'], $e['type'], $e['element'], $e['folder'], 0);
     }
 
     // ------------------------------------------------------------------ 1. Vulnerable Extensions List
 
+    /** Change when the matching rules change: cached results are then recomputed. */
+    private const VEL_LOGIC = '2';
+
+    /** Extension types that stand for a whole product. Plugins and modules of a package are covered by the package. */
+    private const PRIMARY_TYPES = ['component', 'package', 'library', 'module', 'template'];
+
+    private const TYPE_ORDER = ['component' => 0, 'package' => 1, 'library' => 2, 'module' => 3, 'template' => 4, 'plugin' => 5];
+
     private function vel(): array
     {
         $installed = $this->installed();
-        $instHash  = sha1((string) json_encode(array_map(static fn ($r) => [$r['extension_id'], $r['version']], $installed)));
+        $instHash  = sha1((string) json_encode([self::VEL_LOGIC, array_map(static fn ($r) => [$r['extension_id'], $r['version']], $installed)]));
         $cached    = json_decode($this->store->getState('vel_matches', 'null'), true);
         $last      = (int) $this->store->getState('vel_checked', '0');
         $instSame  = $this->store->getState('vel_inst') === $instHash;
@@ -205,33 +223,81 @@ final class Findings
         return \is_array($items) ? $items : null;
     }
 
-    private function velAffected(int $status, string $installed, string $start, string $vulnerable, string $patch): bool
+    /** "3.0.7" or "v3.0.7" -> "3.0.7"; anything else ("<=2.1", "pre version 12.00", "") -> "". */
+    private static function plain(string $v): string
     {
-        if ($installed === '') {
-            return false;
+        $v = trim($v);
+
+        return preg_match('/^v?\d+(?:\.\d+)*$/i', $v) ? ltrim($v, 'vV') : '';
+    }
+
+    /**
+     * Is the installed version affected by a list entry?
+     * "unclear" whenever the entry or the installed version does not allow a safe decision.
+     *
+     * @return string affected|clear|unclear
+     */
+    private function velVerdict(int $status, string $installed, string $start, string $vulnerable, string $patch): string
+    {
+        $inst = self::plain($installed);
+
+        if ($inst === '') {
+            return 'unclear';
         }
 
-        if ($start !== '' && version_compare($installed, $start, '<')) {
-            return false;
+        $start      = trim($start);
+        $vulnerable = trim($vulnerable);
+        $patch      = trim($patch);
+
+        if ($start !== '') {
+            if (self::plain($start) === '') {
+                return 'unclear';
+            }
+
+            if (version_compare($inst, self::plain($start), '<')) {
+                return 'clear';
+            }
+        }
+
+        // a patched version is known: everything older is affected, everything from there on is not
+        if ($patch !== '') {
+            return self::plain($patch) === '' ? 'unclear' : (version_compare($inst, self::plain($patch), '<') ? 'affected' : 'clear');
         }
 
         if ($status === 2) {
-            // resolved: affected only while older than the patched version
-            return $patch !== '' && version_compare($installed, $patch, '<');
+            return 'clear';
         }
 
-        // live: affected up to the latest known vulnerable version (all versions if none is given)
-        if ($patch !== '' && version_compare($installed, $patch, '>=')) {
-            return false;
+        // live entry without patch: affected up to the most recent version known to be vulnerable
+        if ($vulnerable === '' || self::plain($vulnerable) === '') {
+            return 'unclear';
         }
 
-        return $vulnerable === '' || version_compare($installed, $vulnerable, '<=');
+        return version_compare($inst, self::plain($vulnerable), '<=') ? 'affected' : 'clear';
     }
 
-    /** @return array<int,array<string,mixed>> */
+    /**
+     * One record per list entry. An entry that fits several installed extensions (a component and its package,
+     * for example) is reported once, for the extension that stands for the product.
+     *
+     * @return array<int,array<string,mixed>>
+     */
     private function matchVel(array $items, array $installed): array
     {
-        $matches = [];
+        $cands = [];
+
+        foreach ($installed as $e) {
+            // plugins and modules inside a package carry their own version numbers; the package represents them
+            if ((int) $e['package_id'] > 0 && \in_array($e['type'], ['plugin', 'module'], true)) {
+                continue;
+            }
+
+            $e['nameNorm']  = $this->norm($e['name']);
+            $e['labelNorm'] = $this->norm($this->label($e));
+            $cands[]        = $e;
+        }
+
+        $records = [];
 
         foreach ($items as $it) {
             $status = (int) ($it['status'] ?? 0);
@@ -249,65 +315,93 @@ final class Findings
             $inst      = \is_array($inst) ? $inst : [];
             $fname     = $this->norm((string) ($inst['name'] ?? ''));
             $ftype     = strtolower((string) ($inst['type'] ?? ''));
+            $ffile     = $this->norm((string) ($inst['filename'] ?? ''));
+            $fgroup    = $this->norm((string) ($inst['group'] ?? ''));
             $fauthor   = $this->norm((string) ($inst['author'] ?? ''));
             $titleName = $this->norm(trim(explode(',', (string) ($it['title'] ?? ''))[0]));
+            $start     = (string) ($it['start_version'] ?? '');
+            $vulnerable = (string) ($it['vulnerable_version'] ?? '');
+            $patch     = (string) ($it['patch_version'] ?? '');
+            $hits      = [];
 
-            foreach ($installed as $e) {
-                $enorm = $this->norm($e['name']);
+            foreach ($cands as $e) {
+                $tier   = '';
+                $typeOk = $ftype === '' || $ftype === $e['type'];
+                $byName = $fname !== '' && ($fname === $e['nameNorm'] || $fname === $e['labelNorm']);
+                $byFile = $ffile !== '' && $ffile === $e['elementNorm'] && ($fgroup === '' || $fgroup === $this->norm($e['folder']));
 
-                if ($fname !== '' && $fname === $enorm && ($ftype === '' || $ftype === $e['type'])) {
+                if ($typeOk && ($byName || $byFile)) {
                     $eauthor = $this->norm($e['author']);
 
                     if ($fauthor !== '' && $eauthor !== '' && $fauthor !== $eauthor) {
                         continue;
                     }
 
-                    $confidence = ($fauthor !== '' && $eauthor !== '') ? 'high' : 'medium';
-                } elseif ($titleName !== '' && ($titleName === $enorm || $titleName === $e['elementNorm'])) {
-                    $confidence = 'low';
+                    $tier = 'strong';
+                } elseif ($titleName !== '' && ($titleName === $e['nameNorm'] || $titleName === $e['labelNorm'])) {
+                    $tier = 'name';
+                } elseif ($titleName !== '' && $titleName === $e['elementNorm'] && \in_array($e['type'], self::PRIMARY_TYPES, true)) {
+                    // never for plugins: many unrelated plugins share an element name with a product
+                    $tier = 'element';
                 } else {
                     continue;
                 }
 
-                $start      = trim((string) ($it['start_version'] ?? ''));
-                $vulnerable = trim((string) ($it['vulnerable_version'] ?? ''));
-                $patch      = trim((string) ($it['patch_version'] ?? ''));
+                $verdict = $this->velVerdict($status, $e['version'], $start, $vulnerable, $patch);
 
-                if (!$this->velAffected($status, $e['version'], $start, $vulnerable, $patch)) {
+                if ($verdict === 'clear') {
                     continue;
                 }
 
-                $risk = Severity::normalize((string) ($it['risk_level'] ?? $it['risk'] ?? ''));
-
-                if ($risk === '') {
-                    $risk = $status === 1 ? 'high' : 'medium';
-                }
-
-                $matches[] = [
-                    'id'          => (string) ($it['id'] ?? ''),
-                    'ext_id'      => $e['extension_id'],
-                    'name'        => $this->label($e),
-                    'installed'   => $e['version'],
-                    'status'      => $status,
-                    'risk'        => $risk,
-                    'patch'       => $patch,
-                    'vulnerable'  => $vulnerable,
-                    'cve'         => Severity::cleanText((string) ($it['cve_id'] ?? ''), 120),
-                    'url'         => (string) (($it['update_notice'] ?? '') ?: ($it['jed'] ?? '')),
-                    'confidence'  => $confidence,
-                ];
+                $hits[] = ['e' => $e, 'tier' => $tier, 'verdict' => $verdict];
             }
+
+            if (!$hits) {
+                continue;
+            }
+
+            usort($hits, static fn ($a, $b) => [$a['verdict'] === 'affected' ? 0 : 1, ['strong' => 0, 'name' => 1, 'element' => 2][$a['tier']], self::TYPE_ORDER[$a['e']['type']] ?? 9]
+                <=> [$b['verdict'] === 'affected' ? 0 : 1, ['strong' => 0, 'name' => 1, 'element' => 2][$b['tier']], self::TYPE_ORDER[$b['e']['type']] ?? 9]);
+
+            $best = $hits[0];
+            $e    = $best['e'];
+            $kind = $best['verdict'] === 'affected' ? 'vel' : 'velmaybe';
+            $risk = Severity::normalize((string) ($it['risk_level'] ?? $it['risk'] ?? ''));
+
+            if ($kind === 'velmaybe') {
+                $risk = 'low';
+            } elseif ($risk === '') {
+                $risk = $status === 1 ? 'high' : 'medium';
+            }
+
+            $records[] = [
+                'id'         => (string) ($it['id'] ?? ''),
+                'ext_id'     => $e['extension_id'],
+                'name'       => $this->label($e),
+                'installed'  => $e['version'],
+                'status'     => $status,
+                'kind'       => $kind,
+                'risk'       => $risk,
+                'tier'       => $best['tier'],
+                'patch'      => trim($patch),
+                'vulnerable' => trim($vulnerable),
+                'cve'        => Severity::cleanText((string) ($it['cve_id'] ?? ''), 120),
+                'url'        => (string) (($it['update_notice'] ?? '') ?: ($it['jed'] ?? '')),
+                'also'       => array_values(array_unique(array_map(fn ($h) => $this->label($h['e']), \array_slice($hits, 1, 3)))),
+            ];
         }
 
-        return $matches;
+        return $records;
     }
 
     private function velFinding(array $m): array
     {
-        if ($m['status'] === 2) {
+        $kind = $m['kind'] ?? 'vel';
+
+        if ($kind === 'velmaybe') {
+            $detail = Text::_('COM_UPDATEMONITOR_F_VEL_MAYBE');
+        } elseif ($m['status'] === 2 || $m['patch'] !== '') {
             $detail = Text::sprintf('COM_UPDATEMONITOR_F_VEL_RESOLVED', $m['patch']);
-        } elseif ($m['patch'] !== '') {
-            $detail = Text::sprintf('COM_UPDATEMONITOR_F_VEL_LIVE_PATCH', $m['patch']);
         } else {
             $detail = Text::_('COM_UPDATEMONITOR_F_VEL_LIVE_NOPATCH');
         }
@@ -316,15 +410,19 @@ final class Findings
             $detail .= ' ' . Text::sprintf('COM_UPDATEMONITOR_F_VEL_CVE', $m['cve']);
         }
 
-        if ($m['confidence'] === 'low') {
-            $detail .= ' ' . Text::_('COM_UPDATEMONITOR_F_VEL_CONF_LOW');
+        if (($m['tier'] ?? 'strong') !== 'strong') {
+            $detail .= ' ' . Text::_('COM_UPDATEMONITOR_F_VEL_BYNAME');
+        }
+
+        if (!empty($m['also'])) {
+            $detail .= ' ' . Text::sprintf('COM_UPDATEMONITOR_F_VEL_ALSO', implode(', ', $m['also']));
         }
 
         return $this->f(
-            'vel:' . $m['id'] . ':' . $m['ext_id'],
-            'vel',
+            $kind . ':' . $m['id'] . ':' . $m['ext_id'],
+            $kind,
             $m['risk'],
-            Text::sprintf('COM_UPDATEMONITOR_F_VEL_TITLE', $m['name'], $m['installed']),
+            Text::sprintf($kind === 'velmaybe' ? 'COM_UPDATEMONITOR_F_VELMAYBE_TITLE' : 'COM_UPDATEMONITOR_F_VEL_TITLE', $m['name'], $m['installed']),
             $detail,
             $m['url'] !== '' ? $m['url'] : 'https://extensions.joomla.org/vulnerable-extensions/vulnerable'
         );

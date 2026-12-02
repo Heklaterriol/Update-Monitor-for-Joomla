@@ -5,20 +5,20 @@
         <description>Watches Joomla, your extensions and your language packs for new versions, keeps a history and notifies administrators by email. Installs nothing itself.</description>
         <element>pkg_updatemonitor</element>
         <type>package</type>
-        <version>1.5.1</version>
+        <version>1.5.3</version>
         <client>site</client>
         <infourl title="Update Monitor for Joomla">https://github.com/Heklaterriol/Update-Monitor-for-Joomla</infourl>
         <changelogurl>https://raw.githubusercontent.com/Heklaterriol/Update-Monitor-for-Joomla/main/updatemonitor_changelog.xml</changelogurl>
         <downloads>
-            <downloadurl type="full" format="zip">https://github.com/Heklaterriol/Update-Monitor-for-Joomla/releases/download/v1.5.1/pkg_updatemonitor.zip</downloadurl>
+            <downloadurl type="full" format="zip">https://github.com/Heklaterriol/Update-Monitor-for-Joomla/releases/download/v1.5.3/pkg_updatemonitor.zip</downloadurl>
         </downloads>
         <tags>
             <tag>stable</tag>
         </tags>
         <maintainer>Your Name</maintainer>
-        <maintainerurl>https://github.com/YOUR_GITHUB_USER</maintainerurl>
+        <maintainerurl>https://github.com/Heklaterriol</maintainerurl>
         <targetplatform name="joomla" version="((5\.[0-9]+)|(6\.[0-9]+))"/>
         <php_minimum>8.1</php_minimum>
-        <sha256>d383a9f0e97f95bb610d4c0e4402a9c3e07bc5a9ba374595db63d6a18539368e</sha256>
+        <sha256>e0dd6583a8256a507a21676e0e2194a0c8dc585f40c69beb621339f67d9f248f</sha256>
     </update>
 </updates>

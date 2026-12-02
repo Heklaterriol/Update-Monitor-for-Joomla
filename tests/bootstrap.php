@@ -81,9 +81,12 @@ namespace Joomla\CMS {
 namespace Joomla\CMS\Language {
     class Text
     {
+        /** key (upper case) => translation, set by tests */
+        public static array $map = [];
+
         public static function _($k)
         {
-            return $k;
+            return self::$map[strtoupper($k)] ?? $k;
         }
 
         public static function sprintf($k, ...$a)
@@ -144,10 +147,13 @@ namespace Joomla\CMS\Uri {
 namespace {
     \define('_JEXEC', 1);
     \define('JVERSION', '5.4.0');
+    \define('JPATH_ADMINISTRATOR', '/nonexistent/administrator');
+    \define('JPATH_SITE', '/nonexistent');
+    \define('JPATH_PLUGINS', '/nonexistent/plugins');
 
     $dir = \dirname(__DIR__) . '/com/admin/src/Service/';
 
-    foreach (['Severity', 'VersionJump', 'Store', 'Stats', 'Findings', 'Channels', 'Notifier'] as $class) {
+    foreach (['Severity', 'VersionJump', 'Store', 'Stats', 'ExtensionName', 'Findings', 'Channels', 'Notifier', 'Monitor'] as $class) {
         require_once $dir . $class . '.php';
     }
 
