@@ -36,7 +36,7 @@ Mails go to every Super User who has *Receive System Emails* switched on in thei
 ## The dashboard
 
 - **Joomla card:** shows the pending Joomla update (with its version step and severity) or confirms you are up to date.
-- **Counters:** open updates, security updates, security findings, ignored updates, updates fixed in the last 30 days, median time to fix.
+- **Counters** (click one to open its list): open updates; security updates (fixes for known security problems); security risks (dangers that exist without any update, see Security checks); ignored updates; updates resolved in the last 30 days.
 - **Red banner:** an installed extension appears on the list of vulnerable extensions. Act on this first.
 - **Yellow or red banner:** the daily check has stopped running. It names likely causes, such as a disabled task or a missing cron job.
 - **Buttons:** *Run check now*, *Send test mail*, *Send test message to channels*.
@@ -68,7 +68,7 @@ This tab shows risks that no update announces:
 
 | Check | Shows |
 |---|---|
-| **Vulnerable extensions** | Installed extensions that appear on the public Joomla list of vulnerable extensions, even if no update exists. Matching is by name, type and author: treat it as a strong hint and verify. |
+| **Vulnerable extensions** | Installed extensions whose version is affected according to the public Joomla list of vulnerable extensions, even if no update exists. Entries without a clear version range are shown as *possible matches* and never trigger a message. Matching is by name: treat it as a strong hint and verify. |
 | **End of life** | PHP, database server or Joomla that no longer gets security fixes, or will within 180 days |
 | **Disabled but outdated** | Switched-off extensions with a pending update. They are still on your server. |
 | **Update blind spots** | Extensions Joomla cannot check: no update server, a disabled one, or one not reached for 7 days |
