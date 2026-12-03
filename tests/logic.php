@@ -27,7 +27,7 @@ $ext = fn (int $id, string $name, string $type, string $element, string $folder,
 ];
 $match = fn (array $items, array $installed) => $mv->invoke($f, $items, $installed);
 
-// JCE: component, package and plugins share the name; the list entry has no version range
+// JCE: component, package and plugins share the element name "jce"
 $jce = [
     $ext(1, 'JCE Editor', 'component', 'com_jce', '', '3.0.7'),
     $ext(2, 'JCE Pro Extension Package', 'package', 'pkg_jce', '', '3.0.7'),
@@ -41,8 +41,16 @@ $t('JCE: no clear version range -> "possible match", never an alert', ($r[0]['ki
 $t('JCE: reported for the component, package named as "also"', ($r[0]['ext_id'] ?? 0) === 1 && in_array('JCE Pro Extension Package', $r[0]['also'] ?? [], true));
 $r = $match([['id' => 11, 'status' => 1, 'title' => 'JCE', 'vulnerable_version' => '2.9.99.4', 'patch_version' => '']], $jce);
 $t('JCE: installed 3.0.7 is newer than the last vulnerable 2.9.99.4 -> no finding', $r === []);
-$r = $match([['id' => 12, 'status' => 1, 'title' => 'JCE', 'vulnerable_version' => '3.0.7', 'patch_version' => '']], $jce);
-$t('JCE: really vulnerable version -> alert, one finding', count($r) === 1 && $r[0]['kind'] === 'vel');
+$r = $match([['id' => 12, 'status' => 1, 'title' => 'JCE Editor, 3.0.7', 'vulnerable_version' => '3.0.7', 'patch_version' => '']], $jce);
+$t('JCE: entry named like the component and really vulnerable -> one alert', count($r) === 1 && $r[0]['kind'] === 'vel' && $r[0]['ext_id'] === 1);
+$t('the matched list entry is recorded so that it can be verified', ($r[0]['entry'] ?? '') === 'JCE Editor, 3.0.7');
+$r = $match([['id' => 13, 'status' => 1, 'title' => 'JCE Editor', 'vulnerable_version' => '', 'patch_version' => '']], $jce);
+$t('entry without version range -> only a "possible match", marked low', count($r) === 1 && $r[0]['kind'] === 'velmaybe' && $r[0]['risk'] === 'low');
+
+// a product whose component and package share a name is reported once
+$suite = [$ext(80, 'Foo Suite', 'component', 'com_foo', '', '1.0'), $ext(81, 'Foo Suite', 'package', 'pkg_foo', '', '1.0')];
+$r = $match([['id' => 14, 'status' => 1, 'title' => 'Foo Suite, 1.0', 'vulnerable_version' => '1.0', 'patch_version' => '']], $suite);
+$t('component and package with the same name: one finding for the component, the package as "also"', count($r) === 1 && $r[0]['ext_id'] === 80 && ($r[0]['also'] ?? []) === ['Foo Suite']);
 
 // Convert Forms: only the component's version counts, not the 1.0 of its plugins
 $cf = [
@@ -82,6 +90,18 @@ $ic = new \ReflectionMethod(Findings::class, 'isCore'); $ic->setAccessible(true)
 $t('core: protected flag', $ic->invoke($f, ['protected' => 1, 'type' => 'plugin', 'element' => 'x', 'folder' => 'system'], []) === true);
 $t('core: author Joomla! Project', $ic->invoke($f, ['protected' => 0, 'type' => 'template', 'element' => 'cassiopeia'], ['author' => 'Joomla! Project']) === true);
 $t('core: third-party extension is not core', $ic->invoke($f, ['protected' => 0, 'type' => 'component', 'element' => 'com_jce'], ['author' => 'Ryan Demmer']) === false);
+
+// --- update sources are information, plugins of a product are not listed (private coveredByProduct) ---
+$cov = new \ReflectionMethod(Findings::class, 'coveredByProduct'); $cov->setAccessible(true);
+$products = [['elementNorm' => 'convertforms', 'labelNorm' => 'convertforms'], ['elementNorm' => 'osmap', 'labelNorm' => 'osmap']];
+$covered = fn (array $e) => $cov->invoke($f, $e, $products);
+$t('covered: plugin of Convert Forms (name contains the product)', $covered($ext(90, 'System - Convert Forms', 'plugin', 'convertforms', 'system', '1.0')) === true);
+$t('covered: plugin with language-key name', $covered($ext(91, 'PLG_EDITORS-XTD_CONVERTFORMS', 'plugin', 'convertforms', 'editors-xtd', '1.0')) === true);
+$t('covered: plugin in the group named like the component (osmap)', $covered($ext(92, 'OSMap - Joomla Content', 'plugin', 'joomla', 'osmap', '1.0')) === true);
+$t('not covered: unrelated plugin', $covered($ext(93, 'Override Joomla mailing system', 'plugin', 'mailoverride', 'system', '1.0')) === false);
+$t('not covered: custom template', $covered($ext(94, 'tantramassage-lernen', 'template', 'tantramassage', '', '1.0')) === false);
+$t('not covered: library (is its own product)', $covered($ext(95, 'F0F (NEW) DO NOT REMOVE', 'library', 'fof40', '', '1.0')) === false);
+$t('information kinds are not risks', Findings::isInfoKind('nosrc') && Findings::isInfoKind('srvoff') && Findings::isInfoKind('stale') && !Findings::isInfoKind('vel') && !Findings::isInfoKind('eol') && !Findings::isInfoKind('disabled') && !Findings::isInfoKind('velmaybe'));
 
 // --- thresholds (private passes) ---
 $p=new \ReflectionMethod(Notifier::class,'passes'); $p->setAccessible(true);

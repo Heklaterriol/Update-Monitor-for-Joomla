@@ -5,6 +5,7 @@ namespace Custom\Component\UpdateMonitor\Administrator\View\Monitor;
 \defined('_JEXEC') or die;
 
 use Custom\Component\UpdateMonitor\Administrator\Service\ExtensionName;
+use Custom\Component\UpdateMonitor\Administrator\Service\Findings;
 use Custom\Component\UpdateMonitor\Administrator\Service\Health;
 use Custom\Component\UpdateMonitor\Administrator\Service\Monitor;
 use Custom\Component\UpdateMonitor\Administrator\Service\Severity;
@@ -146,7 +147,7 @@ class HtmlView extends BaseHtmlView
         $s['last_success'] = $store->getState('last_success');
 
         $found          = json_decode($store->getState('findings', '[]'), true) ?: [];
-        $s['findings']  = \count($found);
+        $s['findings']  = \count(array_filter($found, static fn ($f) => !Findings::isInfoKind((string) $f['kind'])));
         $s['vel']       = \count(array_filter($found, static fn ($f) => $f['kind'] === 'vel'));
         $s['installer_list'] = (int) $db->setQuery('SELECT COUNT(*) FROM ' . $db->quoteName('#__updates') . ' WHERE extension_id > 0')->loadResult();
         $this->stats  = $s;

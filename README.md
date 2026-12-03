@@ -64,14 +64,13 @@ Choose **Ignore…**, add a note and, if you like, a date. Without a date the up
 
 ## Security checks
 
-This tab shows risks that no update announces:
+This tab shows risks that no update announces. At the bottom, as plain information, it also lists extensions Joomla cannot check for updates (no update server, or one that cannot be reached); that is not a warning.
 
 | Check | Shows |
 |---|---|
-| **Vulnerable extensions** | Installed extensions whose version is affected according to the public Joomla list of vulnerable extensions, even if no update exists. Entries without a clear version range are shown as *possible matches* and never trigger a message. Matching is by name: treat it as a strong hint and verify. |
+| **Vulnerable extensions** | Installed extensions whose version is affected according to the public Joomla list of vulnerable extensions, even if no update exists. Each finding names the list entry it is based on. Entries without a clear version range are not judged and stay hidden unless you ask for them |
 | **End of life** | PHP, database server or Joomla that no longer gets security fixes, or will within 180 days |
 | **Disabled but outdated** | Switched-off extensions with a pending update. They are still on your server. |
-| **Update blind spots** | Extensions Joomla cannot check: no update server, a disabled one, or one not reached for 7 days |
 
 New vulnerable-extension and end-of-life findings are announced once.
 

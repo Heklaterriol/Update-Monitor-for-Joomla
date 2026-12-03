@@ -39,6 +39,6 @@ echo "Built dist/pkg_updatemonitor.zip (version ${VERSION})"
 echo "sha256: ${SHA}"
 echo "Upload this exact file as release asset 'pkg_updatemonitor.zip' of tag v${VERSION}, then commit updatemonitor_update.xml."
 
-if grep -q "YOUR_GITHUB_USER" pkg/pkg_updatemonitor.xml updatemonitor_update.xml; then
-  echo "WARNING: replace YOUR_GITHUB_USER/YOUR_REPO in pkg/pkg_updatemonitor.xml and updatemonitor_update.xml before releasing." >&2
+if grep -q "Heklaterriol" pkg/pkg_updatemonitor.xml updatemonitor_update.xml; then
+  echo "WARNING: replace Heklaterriol/Update-Monitor-for-Joomla in pkg/pkg_updatemonitor.xml and updatemonitor_update.xml before releasing." >&2
 fi

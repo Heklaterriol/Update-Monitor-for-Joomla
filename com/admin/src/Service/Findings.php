@@ -32,6 +32,12 @@ final class Findings
     {
     }
 
+    /** Kinds that are information about update sources, not security warnings. */
+    public static function isInfoKind(string $kind): bool
+    {
+        return \in_array($kind, ['nosrc', 'srvoff', 'stale'], true);
+    }
+
     /** @return array<int,array<string,string>> */
     public function collect(): array
     {
@@ -194,7 +200,14 @@ final class Findings
 
         $out = [];
 
+        $showMaybe = (bool) $this->params->get('show_vel_maybe', 0);
+
         foreach ($cached ?: [] as $m) {
+            // entries without a clear version range cannot be judged; listing them is optional to avoid false alarms
+            if (($m['kind'] ?? 'vel') === 'velmaybe' && !$showMaybe) {
+                continue;
+            }
+
             $out[] = $this->velFinding($m);
         }
 
@@ -340,9 +353,6 @@ final class Findings
                     $tier = 'strong';
                 } elseif ($titleName !== '' && ($titleName === $e['nameNorm'] || $titleName === $e['labelNorm'])) {
                     $tier = 'name';
-                } elseif ($titleName !== '' && $titleName === $e['elementNorm'] && \in_array($e['type'], self::PRIMARY_TYPES, true)) {
-                    // never for plugins: many unrelated plugins share an element name with a product
-                    $tier = 'element';
                 } else {
                     continue;
                 }
@@ -360,8 +370,8 @@ final class Findings
                 continue;
             }
 
-            usort($hits, static fn ($a, $b) => [$a['verdict'] === 'affected' ? 0 : 1, ['strong' => 0, 'name' => 1, 'element' => 2][$a['tier']], self::TYPE_ORDER[$a['e']['type']] ?? 9]
-                <=> [$b['verdict'] === 'affected' ? 0 : 1, ['strong' => 0, 'name' => 1, 'element' => 2][$b['tier']], self::TYPE_ORDER[$b['e']['type']] ?? 9]);
+            usort($hits, static fn ($a, $b) => [$a['verdict'] === 'affected' ? 0 : 1, ['strong' => 0, 'name' => 1][$a['tier']], self::TYPE_ORDER[$a['e']['type']] ?? 9]
+                <=> [$b['verdict'] === 'affected' ? 0 : 1, ['strong' => 0, 'name' => 1][$b['tier']], self::TYPE_ORDER[$b['e']['type']] ?? 9]);
 
             $best = $hits[0];
             $e    = $best['e'];
@@ -383,6 +393,7 @@ final class Findings
                 'kind'       => $kind,
                 'risk'       => $risk,
                 'tier'       => $best['tier'],
+                'entry'      => Severity::cleanText((string) ($it['title'] ?? ''), 200),
                 'patch'      => trim($patch),
                 'vulnerable' => trim($vulnerable),
                 'cve'        => Severity::cleanText((string) ($it['cve_id'] ?? ''), 120),
@@ -404,6 +415,10 @@ final class Findings
             $detail = Text::sprintf('COM_UPDATEMONITOR_F_VEL_RESOLVED', $m['patch']);
         } else {
             $detail = Text::_('COM_UPDATEMONITOR_F_VEL_LIVE_NOPATCH');
+        }
+
+        if (($m['entry'] ?? '') !== '') {
+            $detail .= ' ' . Text::sprintf('COM_UPDATEMONITOR_F_VEL_ENTRY', $m['entry']);
         }
 
         if ($m['cve'] !== '') {
@@ -555,6 +570,15 @@ final class Findings
         $none = $off = $stale = [];
         $cut  = time() - $days * 86400;
 
+        // products (components, packages) that Joomla can check; their plugins and modules are updated with them
+        $products = [];
+
+        foreach ($this->installed() as $e) {
+            if (\in_array($e['type'], ['component', 'package'], true) && array_filter($sites[$e['extension_id']] ?? [], static fn ($s) => (int) $s['enabled'] === 1)) {
+                $products[] = ['elementNorm' => $e['elementNorm'], 'labelNorm' => $this->norm($this->label($e))];
+            }
+        }
+
         foreach ($this->installed() as $e) {
             if ($e['package_id'] > 0) {
                 continue; // updates come through the package
@@ -563,7 +587,10 @@ final class Findings
             $list = $sites[$e['extension_id']] ?? [];
 
             if (!$list) {
+                if (!$this->coveredByProduct($e, $products)) {
                 $none[] = $this->label($e);
+                }
+
                 continue;
             }
 
@@ -580,21 +607,56 @@ final class Findings
         $fmt = static fn (array $names): string => implode(', ', \array_slice($names, 0, 25)) . (\count($names) > 25 ? ' …' : '');
 
         if ($none) {
-            $out[] = $this->f('nosrc', 'nosrc', 'low', Text::sprintf('COM_UPDATEMONITOR_F_NOSRC_TITLE', \count($none)),
+            $out[] = $this->f('nosrc', 'nosrc', '', Text::sprintf('COM_UPDATEMONITOR_F_NOSRC_TITLE', \count($none)),
                 $fmt($none) . '. ' . Text::_('COM_UPDATEMONITOR_F_NOSRC_ADVICE'));
         }
 
         if ($off) {
-            $out[] = $this->f('srvoff', 'srvoff', 'low', Text::sprintf('COM_UPDATEMONITOR_F_SRVOFF_TITLE', \count($off)),
+            $out[] = $this->f('srvoff', 'srvoff', '', Text::sprintf('COM_UPDATEMONITOR_F_SRVOFF_TITLE', \count($off)),
                 $fmt($off) . '. ' . Text::_('COM_UPDATEMONITOR_F_SRVOFF_ADVICE'));
         }
 
         if ($stale) {
-            $out[] = $this->f('stale', 'stale', 'low', Text::sprintf('COM_UPDATEMONITOR_F_STALE_TITLE', \count($stale), $days),
+            $out[] = $this->f('stale', 'stale', '', Text::sprintf('COM_UPDATEMONITOR_F_STALE_TITLE', \count($stale), $days),
                 $fmt($stale) . '. ' . Text::_('COM_UPDATEMONITOR_F_STALE_ADVICE'));
         }
 
         return $out;
+    }
+
+    /**
+     * A plugin or module is updated together with its component or package when they share a name:
+     * the plugin group is named like the component ("osmap"), or the name contains the product name ("Convert Forms").
+     *
+     * @param array<int,array{elementNorm:string,labelNorm:string}> $products
+     */
+    private function coveredByProduct(array $e, array $products): bool
+    {
+        if (!\in_array($e['type'], ['plugin', 'module'], true)) {
+            return false;
+        }
+
+        $folder = $this->norm($e['folder']);
+        $el     = $e['elementNorm'];
+        $name   = $this->norm($e['name']);
+        $label  = $this->norm($this->label($e));
+
+        foreach ($products as $p) {
+            $pe = $p['elementNorm'];
+            $pl = $p['labelNorm'];
+
+            if (\strlen($pe) >= 3 && ($folder === $pe || $el === $pe)) {
+                return true;
+            }
+
+            foreach ([$pe, $pl] as $needle) {
+                if (\strlen($needle) >= 4 && (str_contains($el, $needle) || str_contains($name, $needle) || str_contains($label, $needle))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // ------------------------------------------------------------------ 4. Disabled but outdated

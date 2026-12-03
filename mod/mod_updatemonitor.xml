@@ -5,7 +5,7 @@
     <creationDate>2026-11</creationDate>
     <copyright>(C) 2026</copyright>
     <license>GNU General Public License version 2 or later</license>
-    <version>1.5.3</version>
+    <version>1.5.4</version>
     <description>MOD_UPDATEMONITOR_XML_DESCRIPTION</description>
     <namespace path="src">Custom\Module\UpdateMonitor</namespace>
     <files>

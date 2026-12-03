@@ -3,6 +3,28 @@
     <changelog>
         <element>pkg_updatemonitor</element>
         <type>package</type>
+        <version>1.5.4</version>
+        <security/>
+        <fix>
+            <item>Vulnerable Extensions List: extensions are no longer matched through their technical element name (for example the component "JCE Editor" with an entry titled "JCE"). Only the name is used, which removes false alarms.</item>
+            <item>Vulnerable Extensions List: entries without a clear version range are hidden by default instead of being listed as possible matches.</item>
+            <item>Extensions without an update source are no longer counted as a security risk. Plugins and modules that are updated together with their component (for example the plugins of Convert Forms and OSMap) are no longer listed.</item>
+        </fix>
+        <language/>
+        <addition>
+            <item>Each finding from the Vulnerable Extensions List names the list entry it is based on.</item>
+            <item>Option "Show possible matches of the Vulnerable Extensions List" (off by default).</item>
+            <item>The Security checks tab shows information about update sources in its own section at the bottom.</item>
+        </addition>
+        <change>
+            <item>The option "Report extensions without a working update source" is now "Show information about extensions without a working update source".</item>
+        </change>
+        <remove/>
+        <note/>
+    </changelog>
+    <changelog>
+        <element>pkg_updatemonitor</element>
+        <type>package</type>
         <version>1.5.3</version>
         <security/>
         <fix>

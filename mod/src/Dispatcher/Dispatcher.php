@@ -4,6 +4,7 @@ namespace Custom\Module\UpdateMonitor\Administrator\Dispatcher;
 
 \defined('_JEXEC') or die;
 
+use Custom\Component\UpdateMonitor\Administrator\Service\Findings;
 use Custom\Component\UpdateMonitor\Administrator\Service\Health;
 use Custom\Component\UpdateMonitor\Administrator\Service\Severity;
 use Custom\Component\UpdateMonitor\Administrator\Service\Store;
@@ -63,7 +64,7 @@ class Dispatcher extends AbstractModuleDispatcher
                 'core'       => $core,
                 'pending'    => $pending,
                 'security'   => $security,
-                'findings'   => \count($found),
+                'findings'   => \count(array_filter($found, static fn ($f) => !Findings::isInfoKind((string) $f['kind']))),
                 'vel'        => \count(array_filter($found, static fn ($f) => $f['kind'] === 'vel')),
                 'last_check' => $store->getState('last_check'),
                 'health'     => $store->getState('last_check') !== '' ? (new Health($store, ComponentHelper::getParams('com_updatemonitor')))->evaluate() : null,
